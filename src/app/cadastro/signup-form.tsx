@@ -90,7 +90,7 @@ export function SignupForm({ initial }: { initial: "INFLUENCER" | "BRAND" }) {
         Você entra no nível <b>{TIER_INFO[tier].label}</b> ({role === "INFLUENCER" ? TIER_INFO[tier].influencer : TIER_INFO[tier].brand})
         e vai conversar com {role === "INFLUENCER" ? "marcas" : "influenciadores"} desse nível e dos vizinhos.
       </p>
-      <SubmitButton pending="Criando conta…">Criar conta</SubmitButton>
+      <SubmitButton className="btn btn-vivid" pending="Criando conta…">Criar conta</SubmitButton>
     </ActionForm>
   );
 }

@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { getSession } from "@/lib/auth";
 import { TIERS, TIER_INFO } from "@/lib/constants";
-import { Medal } from "@/components/ui";
+import { HeroBackdrop, HeroCards } from "@/components/hero";
 import { SuccessCases } from "@/components/success-cases";
 import { successCases } from "@/lib/cases";
 
@@ -15,6 +15,10 @@ const PAIRS: Record<string, [string, string]> = {
   OURO: ["Carol, 420 mil, moda em SP", "Glow Cosméticos"],
   DIAMANTE: ["Duda, 3,2 milhões", "Banco Aurora"],
 };
+
+const TIER_EMOJI: Record<string, string> = { BRONZE: "🥉", PRATA: "🥈", OURO: "🥇", DIAMANTE: "💎" };
+const NICHES = [["🍔", "Gastronomia"], ["💪", "Fitness"], ["👗", "Moda"], ["💄", "Beleza"], ["🎮", "Games"], ["✈️", "Viagem"],
+  ["🐶", "Pets"], ["💻", "Tecnologia"], ["👶", "Maternidade"], ["⚽", "Esportes"], ["🎵", "Música"], ["🏡", "Casa e decoração"]];
 
 const STEPS = [
   ["Encontre", "Marca busca influenciador por nicho, cidade e nota. Influenciador busca campanhas abertas."],
@@ -34,57 +38,88 @@ export default async function Home() {
 
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-        <span className="display text-[1.8rem] font-extrabold tracking-tight text-brand">influ</span>
-        <div className="flex gap-2">
-          {session ? (
-            <Link href="/painel" className="btn">Abrir o painel</Link>
-          ) : (
-            <>
-              <Link href="/login" className="btn btn-ghost">Entrar</Link>
-              <Link href="/cadastro" className="btn">Criar conta</Link>
-            </>
-          )}
-        </div>
-      </header>
-
-      <section className="mx-auto grid grid-cols-1 max-w-6xl items-center gap-10 px-4 pb-16 pt-8 md:grid-cols-[1.05fr_1fr] md:pt-16">
-        <div>
-          <h1 className="text-[2.7rem] font-extrabold leading-[1.02] sm:text-[3.8rem]">
-            Parceria do seu tamanho.
-          </h1>
-          <p className="mt-5 max-w-[46ch] text-lg text-ink-soft">
-            A Influ conecta influenciadores e marcas do mesmo nível — da padaria do bairro ao banco nacional — e cuida do
-            contrato e do pagamento até a publicação ir ao ar.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/cadastro?tipo=BRAND" className="btn btn-hot h-12 px-6 text-base">Sou marca</Link>
-            <Link href="/cadastro?tipo=INFLUENCER" className="btn btn-ghost h-12 px-6 text-base">Sou influenciador</Link>
+      {/* ===== 1ª dobra: imagem colorida ocupando a tela toda ===== */}
+      <HeroBackdrop className="flex min-h-svh flex-col">
+        <header className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
+          <span className="display text-[2rem] font-extrabold tracking-tight text-white drop-shadow">influ</span>
+          <div className="flex gap-2">
+            {session ? (
+              <Link href="/painel" className="btn btn-white">Abrir o painel</Link>
+            ) : (
+              <>
+                <Link href="/login" className="btn btn-glass">Entrar</Link>
+                <Link href="/cadastro" className="btn btn-white">Criar conta</Link>
+              </>
+            )}
           </div>
-          <p className="mt-6 text-sm text-mute">
-            {stats.inf} influenciadores · {stats.brands} marcas · {stats.camps} campanhas abertas agora
-          </p>
+        </header>
+
+        <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-6 px-4 pb-6 pt-4 md:grid-cols-[1.15fr_1fr] md:gap-10">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/18 px-3 py-1 text-sm font-semibold backdrop-blur ring-1 ring-white/40">
+              <span className="size-2 rounded-full bg-[#7CFFB2] shadow-[0_0_10px_#7CFFB2]" /> {stats.camps} campanhas abertas agora
+            </span>
+            <h1 className="hero-title mt-5">
+              Parceria<br />do seu <span className="hero-word">tamanho.</span>
+            </h1>
+            <p className="mt-5 max-w-[40ch] text-lg text-white/90 sm:text-xl">
+              Influenciadores e marcas do mesmo nível — da padaria do bairro ao banco nacional — com contrato e
+              pagamento protegido até a publicação ir ao ar.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              {session ? (
+                <Link href="/painel" className="btn btn-white h-13 px-7 text-base">Ir para a vitrine →</Link>
+              ) : (
+                <>
+                  <Link href="/cadastro?tipo=BRAND" className="btn btn-white h-13 px-7 text-base">Sou marca</Link>
+                  <Link href="/cadastro?tipo=INFLUENCER" className="btn btn-glass h-13 px-7 text-base">Sou influenciador</Link>
+                </>
+              )}
+            </div>
+            <p className="mt-5 text-sm text-white/85">
+              <b>{stats.inf}</b> influenciadores · <b>{stats.brands}</b> marcas
+              {!session && <> · já tem conta? <Link href="/login" className="font-bold underline underline-offset-4">Entrar</Link></>}
+            </p>
+          </div>
+          <div className="hidden sm:block"><HeroCards /></div>
         </div>
 
-        {/* A escada de níveis: o conceito central do produto */}
-        <ol className="flex flex-col-reverse gap-2.5" aria-label="Níveis da Influ">
-          {TIERS.map((t, i) => (
-            <li key={t} className={`tierline-${t} panel relative overflow-hidden p-4`}
-              style={{ marginLeft: `${(3 - i) * 0}rem`, marginRight: `${i * 1.4}rem` }}>
-              <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: "var(--tier)" }} />
-              <div className="flex items-center justify-between gap-3 pl-2">
-                <Medal tier={t} />
-                <span className="text-right text-xs text-mute">{TIER_INFO[t].influencer}</span>
-              </div>
-              <p className="mt-2 pl-2 text-[.95rem]">
-                <b>{PAIRS[t][0]}</b> <span className="text-mute">fecha com</span> <b>{PAIRS[t][1]}</b>
+        <a href="#como-funciona" className="scroll-cue mx-auto mb-5 flex flex-col items-center text-sm font-semibold text-white/90">
+          Arraste para ver mais
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
+        </a>
+      </HeroBackdrop>
+
+      {/* ===== faixa de nichos rolando ===== */}
+      <div className="overflow-hidden bg-ink py-3 text-white" aria-hidden>
+        <div className="marquee gap-8 whitespace-nowrap text-lg font-extrabold">
+          {[0, 1].map((k) => (
+            <div key={k} className="flex gap-8 pr-8">
+              {NICHES.map(([e, n]) => <span key={n}>{e} {n}</span>)}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ===== escada de níveis, colorida ===== */}
+      <section id="como-funciona" className="mx-auto max-w-6xl scroll-mt-4 px-4 py-16">
+        <h2 className="max-w-[22ch] text-[2rem] font-extrabold sm:text-[2.6rem]">Cada um no seu nível. <span className="text-brand">Todo mundo cresce.</span></h2>
+        <p className="mt-2 max-w-[52ch] text-ink-soft">Ninguém fica perdido entre gigantes: a vitrine mostra quem combina com você — o mesmo nível e os vizinhos.</p>
+        <ol className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {TIERS.map((t) => (
+            <li key={t} className={`tier-card tier-card-${t} rounded-3xl p-5 text-white`}>
+              <span className="text-4xl">{TIER_EMOJI[t]}</span>
+              <p className="display mt-3 text-2xl font-extrabold">{TIER_INFO[t].label}</p>
+              <p className="text-sm text-white/85">{TIER_INFO[t].influencer}</p>
+              <p className="mt-4 rounded-2xl bg-white/18 p-3 text-[.92rem] backdrop-blur">
+                <b>{PAIRS[t][0]}</b> <span className="text-white/80">fecha com</span> <b>{PAIRS[t][1]}</b>
               </p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="bg-gradient-to-br from-brand-deep via-brand to-[#0a8fb0] py-16 text-white">
+      <section className="bg-gradient-to-br from-violet via-pink to-hot py-16 text-white">
         <div className="mx-auto max-w-6xl px-4">
           <h2 className="max-w-[24ch] text-[2rem] font-bold sm:text-[2.4rem]">Do primeiro “oi” ao dinheiro na conta, tudo dentro do app.</h2>
           <ol className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
