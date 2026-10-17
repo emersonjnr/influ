@@ -64,6 +64,7 @@ http.createServer(async (req, res) => {
   if (req.headers["access_token"] !== KEY) return json(res, 401, { errors: [{ code: "invalid_access_token", description: "Chave de API inválida" }] });
   if (!req.headers["user-agent"]) return json(res, 400, { errors: [{ description: "User-Agent obrigatório" }] });
 
+  if (p === "/v3/finance/balance") return json(res, 200, { balance: 1234.5 });
   if (req.method === "POST" && p === "/v3/customers") {
     if (!data.cpfCnpj) return json(res, 400, { errors: [{ description: "CPF/CNPJ obrigatório" }] });
     const c = { id: nid("cus"), ...data }; db.customers[c.id] = c; return json(res, 200, c);

@@ -62,6 +62,8 @@ export const asaas = {
   createPixTransfer: (t: { value: number; pixAddressKey: string; pixAddressKeyType: string; description: string; externalReference?: string }) =>
     call<AsaasTransfer>("POST", "/transfers", { operationType: "PIX", ...t }),
   getTransfer: (id: string) => call<AsaasTransfer>("GET", `/transfers/${id}`),
+  /** saldo da conta (usado no diagnóstico para testar se a chave funciona) */
+  balance: () => call<{ balance: number }>("GET", "/finance/balance"),
   /** só no sandbox: confirma o recebimento em dinheiro (serve para testar sem pagar de verdade) */
   receiveInCash: (id: string, value: number) =>
     call<AsaasPayment>("POST", `/payments/${id}/receiveInCash`, { paymentDate: new Date().toISOString().slice(0, 10), value, notifyCustomer: false }),

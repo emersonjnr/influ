@@ -10,6 +10,9 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const token = process.env.ASAAS_WEBHOOK_TOKEN;
   if (!token || req.headers.get("asaas-access-token") !== token) {
+    // registra a tentativa (aparece em Admin → Pagamentos), para descobrir token diferente entre Asaas e Vercel
+    await logError({ source: "server", path: "POST /api/webhooks/asaas",
+      message: !token ? "Webhook Asaas recusado: ASAAS_WEBHOOK_TOKEN não está configurado na Vercel" : "Webhook Asaas recusado: token diferente do ASAAS_WEBHOOK_TOKEN" }).catch(() => undefined);
     return NextResponse.json({ error: "não autorizado" }, { status: 401 });
   }
   const body = await req.json().catch(() => null);
@@ -22,4 +25,9 @@ export async function POST(req: Request) {
     await logError({ source: "server", message: `webhook Asaas: ${(e as Error).message}`, stack: (e as Error).stack, path: "POST /api/webhooks/asaas" });
     return NextResponse.json({ ok: false }, { status: 500 });
   }
+}
+
+/** Abrir no navegador só confirma que o endereço existe (o Asaas usa POST) */
+export async function GET() {
+  return NextResponse.json({ ok: true, mensagem: "Endereço do webhook do Asaas funcionando. O Asaas envia os avisos por POST com o token no cabeçalho asaas-access-token.", tokenConfigurado: Boolean(process.env.ASAAS_WEBHOOK_TOKEN) });
 }

@@ -45,7 +45,7 @@ export default async function Admin() {
   return (
     <div className="flex flex-col gap-8">
       <PageTitle title="Painel da plataforma" sub="Os números que um investidor pergunta: volume transacionado, receita, dinheiro sob custódia e saúde do marketplace."
-        action={<div className="flex flex-wrap gap-2"><Link href="/admin/emails" className="btn btn-ghost btn-sm">✉️ Mensagens enviadas</Link><Link href="/admin/erros" className="btn btn-ghost btn-sm">🛠️ Erros</Link></div>} />
+        action={<div className="flex flex-wrap gap-2"><Link href="/admin/emails" className="btn btn-ghost btn-sm">✉️ Mensagens enviadas</Link><Link href="/admin/erros" className="btn btn-ghost btn-sm">🛠️ Erros</Link><Link href="/admin/pagamentos" className="btn btn-ghost btn-sm">💳 Pagamentos</Link></div>} />
       {legalIncomplete() && (
         <p className="rounded-xl bg-alert-soft p-3 text-sm text-alert">Os Termos e a Política de Privacidade ainda mostram <b>[A PREENCHER]</b> no nome/CNPJ/endereço da empresa. Preencha as variáveis <code>LEGAL_*</code> no Vercel quando abrir o CNPJ (veja DEPLOY.md).</p>
       )}
