@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { CookieNotice } from "@/components/cookie-notice";
 
 export const metadata: Metadata = {
   title: { default: "Influ — influenciadores e marcas do seu tamanho", template: "%s · Influ" },
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         )}
         {children}
+        <CookieNotice />
       </body>
     </html>
   );

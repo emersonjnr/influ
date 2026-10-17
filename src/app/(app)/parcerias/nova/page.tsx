@@ -62,7 +62,7 @@ export default async function NovaParceria({ searchParams }: { searchParams: Pro
         <ActionForm action={createDealAction} hidden={{ otherUserId: other.id, campaignId: campaign?.id ?? "", repeatOfId: previous?.id ?? "" }} className="panel flex flex-col gap-4 p-5 sm:p-7">
           {quota && <QuotaMeter q={quota} role={me.role} />}
           <label className="field"><span>Título</span><input name="title" className="input" defaultValue={def.title} required /></label>
-          <PaymentFields defaultType={previous?.paymentType ?? "DINHEIRO"} defaultAmount={def.amount ? (def.amount / 100).toFixed(0) : ""}
+          <PaymentFields locked={me.role !== "BRAND"} defaultType={me.role === "BRAND" ? previous?.paymentType ?? "DINHEIRO" : "DINHEIRO"} defaultAmount={def.amount ? (def.amount / 100).toFixed(0) : ""}
             defaultBarter={previous?.barterDescription ?? ""} defaultBarterValue={previous?.barterValue ? (previous.barterValue / 100).toFixed(0) : ""} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="field"><span>Rede</span>
@@ -71,7 +71,7 @@ export default async function NovaParceria({ searchParams }: { searchParams: Pro
             <label className="field"><span>Prazo (opcional)</span><input name="deadline" type="date" className="input" defaultValue={deadlineDefault} /></label>
           </div>
           {campaign && <p className="-mt-2 text-sm text-mute">Orçamento informado pela marca: {brl(campaign.budget)}</p>}
-          <DealOptionsFields scriptRequired={previous?.scriptRequired ?? false} recurring={previous?.recurring ?? false} />
+          {me.role === "BRAND" && <DealOptionsFields scriptRequired={previous?.scriptRequired ?? false} recurring={previous?.recurring ?? false} />}
           <label className="field"><span>Entregas</span><textarea name="deliverables" className="input min-h-28" defaultValue={def.deliverables} required /></label>
           <label className="field"><span>Mensagem</span><textarea name="message" className="input" placeholder={me.influencer ? "Conte por que você combina com a campanha e como faria o conteúdo." : "Apresente a marca e o que espera da parceria."} /></label>
           <SubmitButton pending="Enviando…">Enviar proposta</SubmitButton>

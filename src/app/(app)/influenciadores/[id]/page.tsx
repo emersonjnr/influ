@@ -30,7 +30,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
   const { d: boostId } = await searchParams;
   const me = await requireUser();
   const u = await db.query.users.findFirst({ where: eq(users.id, id), with: { influencer: { with: { offers: true } } } });
-  if (!u?.influencer) notFound();
+  if (!u?.influencer || u.deletedAt) notFound();
   const p = u.influencer;
 
   // métricas: visitas ao perfil e cliques vindos do destaque pago
@@ -89,7 +89,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
           <div className="absolute inset-0 bg-gradient-to-t from-[#14061f]/90 via-[#14061f]/35 to-transparent" />
         </div>
         <div className="relative flex min-h-[300px] flex-col justify-end gap-5 p-5 text-white sm:min-h-[340px] sm:p-8 md:flex-row md:items-end">
-          <div className="shrink-0 rounded-full p-1" style={{ background: "conic-gradient(from 200deg, #00d2c6, #7c3aed, #f2295b, #ffb800, #00d2c6)" }}>
+          <div className="shrink-0 self-start rounded-full p-1 md:self-auto" style={{ background: "conic-gradient(from 200deg, #00d2c6, #7c3aed, #f2295b, #ffb800, #00d2c6)" }}>
             <div className="rounded-full bg-[#14061f] p-1"><Avatar name={u.name} src={u.avatarUrl} size={128} /></div>
           </div>
           <div className="min-w-0 flex-1">

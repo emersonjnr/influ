@@ -334,6 +334,31 @@ Cada gráfico tem a dica ao passar o mouse e um "Ver em tabela". O mês atual ap
 
 ---
 
+## 5.15 Termos, Privacidade e LGPD
+
+- **/termos** e **/privacidade**: páginas públicas com um resumo em linguagem simples no topo e o texto completo embaixo.
+  Os dados da empresa vêm de variáveis `LEGAL_*` (veja DEPLOY.md 8.3); enquanto não houver CNPJ, aparece **[A PREENCHER]**.
+- **Cadastro** só passa com a caixa "Tenho 18 anos ou mais e aceito…" marcada (conferido também no servidor). Guardamos versão e data do aceite.
+- **Versão nova dos Termos** (`TERMS_VERSION` em `src/lib/legal.ts`): quem entrar depois disso passa uma vez por **/aceitar-termos**.
+- **Privacidade e dados** (menu da foto → Privacidade e dados, rota `/conta`): baixar todos os seus dados em JSON e **excluir a conta**
+  (pede a senha + digitar EXCLUIR; bloqueia se houver parceria em andamento ou saldo). Excluir apaga/anonimiza dados pessoais
+  e mantém contratos e pagamentos (obrigação legal), mostrando "Conta excluída".
+- **Aviso de cookies**: só cookies essenciais, então é um aviso simples com "Entendi".
+
+## 5.16 Primeiros passos (conta nova)
+
+No topo do Início (e do painel da agência) aparece um card com o progresso e os próximos passos de cada tipo de conta
+(foto, bio, primeiro serviço/campanha, primeira proposta…). Cada passo é conferido no banco e se completa sozinho.
+O card some quando tudo estiver feito ou quando a pessoa clica em **Esconder**. As telas vazias explicam o que fazer em seguida.
+Formulários que dão erro **não apagam mais** o que a pessoa digitou.
+
+## 5.17 Erros, testes automáticos e backup
+
+- **Erros**: qualquer falha no servidor ou no navegador vira um registro em **Admin → 🛠️ Erros** (agrupado, com onde aconteceu)
+  e, se `SENTRY_DSN` estiver configurado, também vai para o Sentry com alerta por e-mail. O usuário vê uma tela amigável, não uma página quebrada.
+- **Testes**: 10 roteiros de ponta a ponta em `tests/e2e/` (Playwright) rodam a cada push no GitHub Actions. Local: `npm run test:e2e`.
+- **Backup**: histórico recente do Neon (restore) + backup semanal criptografado pelo GitHub Actions (liga com 2 segredos, DEPLOY.md 8.6).
+
 ## 6. Roteiro de demo para investidor (5 minutos)
 
 1. **Página inicial** — a escada de níveis explica o conceito em 5 segundos: a padaria fala com a Lari, o banco fala com a Duda.

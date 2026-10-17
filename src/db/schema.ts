@@ -76,8 +76,27 @@ export const users = pgTable("users", {
   referralCode: text("referral_code").unique(),
   referredById: text("referred_by_id"),
   referralRewardedAt: timestamp("referral_rewarded_at", { withTimezone: true }), // quando quem indicou ganhou o bônus
+  // LGPD: versão dos Termos/Privacidade que a pessoa aceitou (muda a versão → pedimos aceite de novo)
+  termsVersion: text("terms_version"),
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+  // primeira experiência: quando a pessoa fechou o "primeiros passos" do painel
+  onboardingDismissedAt: timestamp("onboarding_dismissed_at", { withTimezone: true }),
+  // conta excluída a pedido (dados pessoais apagados; parcerias antigas ficam por obrigação legal/fiscal)
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
+
+// Erros do sistema (servidor e navegador). Fica no banco mesmo sem Sentry; o admin vê em /admin/erros.
+export const errorLog = pgTable("error_log", {
+  id: id(),
+  source: text("source").notNull(),   // "server" | "client"
+  message: text("message").notNull(),
+  digest: text("digest"),              // código que o Next mostra ao usuário na tela de erro
+  path: text("path"),
+  stack: text("stack"),
+  userId: text("user_id"),
+  createdAt: createdAt(),
+}, (t) => [index("error_log_created_idx").on(t.createdAt)]);
 
 export const influencerProfiles = pgTable("influencer_profiles", {
   id: id(),

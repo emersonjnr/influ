@@ -9,6 +9,8 @@ import { CopyButton } from "@/components/copy-button";
 import { agencyInviteAction, endAgencyAction, proposeSplitAction, answerSplitAction } from "@/app/actions";
 import { MAX_AGENCY_PCT } from "@/lib/agency";
 import { appUrl } from "@/lib/email";
+import { onboardingFor } from "@/lib/onboarding";
+import { OnboardingCard } from "@/components/onboarding-card";
 
 export const metadata = { title: "Meu time" };
 export const dynamic = "force-dynamic";
@@ -18,7 +20,7 @@ const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
 export default async function Agencia() {
   const me = await requireUser("AGENCY");
   if (!me.agency) return <p className="panel p-6">Perfil da agência não encontrado.</p>;
-  const { members, totals, recent } = await agencyDashboard(me.id);
+  const [{ members, totals, recent }, ob] = await Promise.all([agencyDashboard(me.id), onboardingFor(me)]);
   const active = members.filter((m) => m.status === "ATIVO");
   const pending = members.filter((m) => m.status === "PENDENTE");
   const signupLink = `${appUrl()}/cadastro?tipo=INFLUENCER`;
@@ -26,7 +28,7 @@ export default async function Agencia() {
   return (
     <div className="flex flex-col gap-6">
       {/* cabeçalho colorido com o código da agência */}
-      <section className="hero rounded-[28px] p-6 sm:p-8">
+      <section id="convidar" className="hero scroll-mt-24 rounded-[28px] p-6 sm:p-8">
         <div className="hero-blob hero-blob-1" aria-hidden /><div className="hero-blob hero-blob-2" aria-hidden />
         <p className="text-sm font-semibold text-white/80">Painel da agência</p>
         <h1 className="mt-1 text-[2.1rem] font-extrabold leading-tight sm:text-[2.6rem]">{me.agency.agencyName}</h1>
@@ -50,6 +52,8 @@ export default async function Agencia() {
         </div>
       </section>
 
+      {ob && <OnboardingCard data={ob} name={me.name} />}
+
       {totals && (
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           {[
@@ -64,7 +68,7 @@ export default async function Agencia() {
         </dl>
       )}
 
-      <section>
+      <section id="time" className="scroll-mt-24">
         <h2 className="mb-3 text-xl font-bold">Seu time</h2>
         {!active.length && (
           <div className="panel p-8 text-center">

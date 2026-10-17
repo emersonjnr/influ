@@ -1,6 +1,8 @@
 // Tarefa agendada (Vercel Cron, veja vercel.json): libera os pagamentos cujo prazo de revisão acabou,
 // mesmo que ninguém abra o app. A Vercel envia "Authorization: Bearer <CRON_SECRET>".
 import { NextResponse } from "next/server";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
 import { processAutoReleases } from "@/lib/deals";
 
 export const dynamic = "force-dynamic";
@@ -11,5 +13,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "não autorizado" }, { status: 401 });
   }
   await processAutoReleases();
+  // faxina: erros com mais de 90 dias (prazo da Política de Privacidade) e links de senha vencidos
+  await db.execute(sql`delete from error_log where created_at < now() - interval '90 days'`);
+  await db.execute(sql`delete from password_resets where expires_at < now() - interval '1 day'`);
   return NextResponse.json({ ok: true });
 }

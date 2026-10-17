@@ -17,6 +17,8 @@ import { Avatar, StatusPill } from "@/components/ui";
 import { BrandTile, CampaignBanner, InfluencerTile, SectionHead, ServiceCard, StoreRow } from "@/components/cards";
 import { SuccessCases } from "@/components/success-cases";
 import { PostCard } from "@/components/post-card";
+import { onboardingFor } from "@/lib/onboarding";
+import { OnboardingCard } from "@/components/onboarding-card";
 
 export const metadata = { title: "Início" };
 
@@ -28,7 +30,7 @@ export default async function Inicio() {
   const tier = userTier(me);
   const tiers = visibleTiers(tier);
 
-  const [mine, banners, services, influencers, brands, cases, posts] = await Promise.all([
+  const [mine, banners, services, influencers, brands, cases, posts, ob] = await Promise.all([
     db.query.deals.findMany({
       where: or(eq(deals.brandId, me.id), eq(deals.influencerId, me.id)), orderBy: desc(deals.updatedAt),
       with: { influencer: true, brand: { with: { brand: true } } },
@@ -39,6 +41,7 @@ export default async function Inicio() {
     listBrands(tier, { limit: 12 }),
     successCases(8, tiers),
     getFeed(me, { limit: 3 }),
+    onboardingFor(me),
   ]);
   // influenciador: marcas e campanhas da cidade/estado dele (para os menores, isso vem primeiro)
   const near = !isBrand ? await listNearby(tier, me.city, me.state) : null;
@@ -69,6 +72,8 @@ export default async function Inicio() {
 
   return (
     <div className="flex flex-col gap-12">
+      {/* primeiros passos (conta nova): some sozinho quando tudo estiver feito */}
+      {ob && <OnboardingCard data={ob} name={me.name} />}
       {/* pendências: o que está esperando você */}
       {todo.length > 0 && (
         <section aria-label="Esperando por você" className="-mx-4 overflow-x-auto px-4">

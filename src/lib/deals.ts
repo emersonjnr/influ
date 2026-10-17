@@ -88,6 +88,10 @@ export async function createDeal(input: {
   if (!influencer.influencer || !brand.brand) throw new DealError("Uma parceria precisa de uma marca e um influenciador.");
   if (!canInteract(influencer.influencer.tier, brand.brand.tier))
     throw new DealError("Os níveis são incompatíveis. A Influ conecta apenas níveis iguais ou vizinhos.");
+  // forma de pagamento, roteiro e renovação são decisões de quem paga: a MARCA.
+  // Quando o influenciador (ou a agência dele) propõe, a proposta é sempre em dinheiro e sem essas opções.
+  const brandDecides = input.me.role === "BRAND";
+  if (!brandDecides) { input.paymentType = "DINHEIRO"; input.scriptRequired = false; input.recurring = false; }
   const pay = checkPayment(input.amount, input);
   // limite diário (5 candidaturas para influencer, 15 propostas para marca) — veja lib/quota.ts
   const { consumeQuota } = await import("./quota");
@@ -230,6 +234,11 @@ export async function sendMessage(dealId: string, me: CurrentUser & { actorId?: 
 // ---------------- termos ----------------
 export async function updateTerms(d: Deal, me: CurrentUser, t: { amount: number; deliverables: string; platform: string; deadline: Date | null; scriptRequired?: boolean; recurring?: boolean } & PaymentInput) {
   assertStatus(d, "NEGOCIACAO", "CONTRATO_PENDENTE");
+  if (!isBrand(d, me)) {
+    // o influenciador ajusta valor, prazo e entregas, mas não muda a forma de pagamento nem as opções da marca
+    t = { ...t, paymentType: d.paymentType as PaymentInput["paymentType"], barterDescription: d.barterDescription, barterValue: d.barterValue,
+      scriptRequired: d.scriptRequired, recurring: d.recurring, amount: d.paymentType === "PERMUTA" ? 0 : t.amount };
+  }
   const pay = checkPayment(t.amount, t);
   await db.update(deals).set({
     platform: t.platform, deadline: t.deadline, ...pay, deliverables: cleanText(t.deliverables), status: "NEGOCIACAO", contractText: null, contractHash: null,

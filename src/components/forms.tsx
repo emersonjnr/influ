@@ -1,6 +1,6 @@
 "use client";
 // Formulário que chama uma Server Action e mostra erro/sucesso automaticamente.
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import type { ActionState } from "@/app/actions";
 
@@ -22,8 +22,24 @@ export function ActionForm({
   hidden?: Record<string, string>;
 }) {
   const [state, formAction] = useActionState(action, undefined);
+  // O React 19 limpa o formulário depois de enviar. Quando a resposta é um ERRO, devolvemos
+  // o que a pessoa tinha digitado (ninguém merece preencher o cadastro inteiro de novo).
+  const formRef = useRef<HTMLFormElement>(null);
+  const sent = useRef<[string, FormDataEntryValue][]>([]);
+  useEffect(() => {
+    const f = formRef.current;
+    if (!state?.error || !f) return;
+    const byName = new Map<string, string[]>();
+    for (const [k, v] of sent.current) if (typeof v === "string") byName.set(k, [...(byName.get(k) ?? []), v]);
+    for (const el of Array.from(f.elements) as (HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)[]) {
+      if (!el.name || (el as HTMLInputElement).type === "hidden" || (el as HTMLInputElement).type === "file") continue;
+      const vals = byName.get(el.name) ?? [];
+      if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) el.checked = vals.includes(el.value);
+      else if (vals.length) el.value = vals[0];
+    }
+  }, [state]);
   return (
-    <form action={formAction} className={className}>
+    <form ref={formRef} action={formAction} className={className} onSubmit={(e) => { sent.current = [...new FormData(e.currentTarget).entries()]; }}>
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
       <FormMessage state={state} />

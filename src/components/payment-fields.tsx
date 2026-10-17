@@ -3,13 +3,28 @@
 import { useState } from "react";
 import { barterFee, brl, FEE_PERCENT } from "@/lib/constants";
 
-export function PaymentFields({ defaultType = "DINHEIRO", defaultAmount = "", defaultBarter = "", defaultBarterValue = "" }: {
+export function PaymentFields({ defaultType = "DINHEIRO", defaultAmount = "", defaultBarter = "", defaultBarterValue = "", locked = false }: {
   defaultType?: string; defaultAmount?: string; defaultBarter?: string; defaultBarterValue?: string;
+  /** influenciador: só ajusta o valor em dinheiro; a forma de pagamento é escolha da marca */
+  locked?: boolean;
 }) {
   const [type, setType] = useState(defaultType);
   const [bv, setBv] = useState(defaultBarterValue);
   const bvCents = Math.round(Number(bv.replace(/\./g, "").replace(",", ".")) * 100) || 0;
   const opts: [string, string, string][] = [["DINHEIRO", "💵 Dinheiro", "Pago pela Influ, retido até a entrega"], ["PERMUTA", "🎁 Permuta", "Produto ou serviço da marca"], ["MISTO", "💵+🎁 Os dois", "Parte em dinheiro + permuta"]];
+  if (locked) {
+    return (
+      <div className="flex flex-col gap-3">
+        <input type="hidden" name="paymentType" value={defaultType} />
+        {defaultType !== "DINHEIRO" && (
+          <p className="rounded-2xl bg-violet-soft p-3 text-sm">🎁 A marca ofereceu permuta: <b>{defaultBarter}</b> (valor de mercado R$ {defaultBarterValue}). Só a marca muda a forma de pagamento.</p>
+        )}
+        {defaultType !== "PERMUTA" && (
+          <label className="field"><span>{defaultType === "MISTO" ? "Valor em dinheiro (R$)" : "Valor (R$)"}</span><input name="amount" className="input" inputMode="decimal" defaultValue={defaultAmount} required /></label>
+        )}
+      </div>
+    );
+  }
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 text-sm font-semibold">Forma de pagamento</legend>

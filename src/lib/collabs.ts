@@ -90,12 +90,12 @@ export async function closeCollab(me: CurrentUser, collabId: string) {
 }
 
 /** Collabs abertas para a vitrine (níveis compatíveis), com vagas restantes */
-export async function listOpenCollabs(viewerTier: Tier | null, limit = 12) {
+export async function listOpenCollabs(viewerTier: Tier | null, limit = 12, brandId?: string) {
   const rows = await db.select({
     c: collabs, company: brandProfiles.companyName, avatar: users.avatarUrl, brandCity: users.city,
     taken: sql<number>`(select count(*)::int from ${deals} where ${deals.collabId} = ${collabs.id} and ${deals.contractHash} is not null and ${deals.status} <> 'CANCELADA')`,
   }).from(collabs).innerJoin(users, eq(users.id, collabs.brandId)).innerJoin(brandProfiles, eq(brandProfiles.userId, users.id))
-    .where(and(eq(collabs.open, true), viewerTier ? inArray(collabs.tier, visibleTiers(viewerTier)) : undefined))
+    .where(and(eq(collabs.open, true), viewerTier ? inArray(collabs.tier, visibleTiers(viewerTier)) : undefined, brandId ? eq(collabs.brandId, brandId) : undefined))
     .orderBy(desc(collabs.createdAt)).limit(limit);
   return rows.map((r) => ({ ...r.c, company: r.company, avatar: r.avatar, city: r.c.city ?? r.brandCity, left: Math.max(0, r.c.slots - r.taken) })).filter((r) => r.left > 0);
 }

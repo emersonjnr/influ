@@ -26,6 +26,8 @@ import * as CL from "@/lib/collabs";
 import { normalizePhone } from "@/lib/whatsapp";
 import * as AG from "@/lib/agency";
 import { newInviteCode } from "@/lib/agency";
+import { TERMS_VERSION } from "@/lib/legal";
+import { deleteAccount } from "@/lib/account";
 
 export type ActionState = { error?: string; ok?: string; data?: Record<string, unknown> } | undefined;
 
@@ -59,7 +61,7 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
     return { error: `Muitas tentativas erradas. Tente de novo em ${min} minuto${min > 1 ? "s" : ""}.` };
   }
   const user = await db.query.users.findFirst({ where: eq(users.email, email) });
-  if (!user || !(await bcrypt.compare(str(fd, "password"), user.passwordHash))) {
+  if (!user || user.deletedAt || !(await bcrypt.compare(str(fd, "password"), user.passwordHash))) {
     const failures = (attempt?.failures ?? 0) + 1;
     const lock = failures >= MAX_LOGIN_FAILURES;
     await db.insert(loginAttempts).values({ email, failures: lock ? 0 : failures, lockedUntil: lock ? new Date(Date.now() + LOCK_MINUTES * 60000) : null })
@@ -108,6 +110,8 @@ const signupSchema = z.object({
 export async function signupAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const base = signupSchema.parse(Object.fromEntries(fd));
+    if (fd.get("terms") !== "on") return { error: "Para criar a conta, aceite os Termos de Uso e a Política de Privacidade." };
+    const accepted = { termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() };
     const referrer = await findReferrer(str(fd, "ref"));
     const exists = await db.query.users.findFirst({ where: eq(users.email, base.email.toLowerCase()) });
     if (exists) return { error: "Já existe uma conta com esse e-mail." };
@@ -118,7 +122,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       const id = await db.transaction(async (tx) => {
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
-          name: base.name, role: "AGENCY", city: base.city, state: base.state, referredById: referrer?.id ?? null,
+          name: base.name, role: "AGENCY", city: base.city, state: base.state, ...accepted, referredById: referrer?.id ?? null,
         }).returning();
         await tx.insert(agencyProfiles).values({
           userId: u.id, agencyName, description: cleanText(str(fd, "description")), website: str(fd, "website") || null, inviteCode: newInviteCode(),
@@ -141,7 +145,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       const id = await db.transaction(async (tx) => {
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
-          name: base.name, role: "INFLUENCER", city: base.city, state: base.state,
+          name: base.name, role: "INFLUENCER", city: base.city, state: base.state, ...accepted,
           referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0,
         }).returning();
         await tx.insert(influencerProfiles).values({
@@ -166,7 +170,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       const id = await db.transaction(async (tx) => {
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
-          name: base.name, role: "BRAND", city: base.city, state: base.state,
+          name: base.name, role: "BRAND", city: base.city, state: base.state, ...accepted,
           referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0,
         }).returning();
         await tx.insert(brandProfiles).values({
@@ -833,5 +837,33 @@ export async function whatsappAction(_: ActionState, fd: FormData): Promise<Acti
     await db.update(users).set({ phone, whatsappOptIn: optIn }).where(eq(users.id, me.id));
     revalidatePath("/perfil");
     return { ok: optIn ? "Pronto! Os avisos importantes também vão chegar no seu WhatsApp." : "Avisos por WhatsApp desligados." };
+  });
+}
+
+// ======================= LGPD / PRIMEIROS PASSOS =======================
+/** Aceite da versão atual dos Termos e da Política (quem entrou antes da versão nova passa por aqui) */
+export async function acceptTermsAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const me = await requireUser();
+  if (fd.get("terms") !== "on") return { error: "Marque a caixa para continuar." };
+  await db.update(users).set({ termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() }).where(eq(users.id, me.id));
+  redirect(me.role === "AGENCY" ? "/agencia" : me.role === "ADMIN" ? "/admin" : "/painel");
+}
+
+export async function dismissOnboardingAction() {
+  const me = await requireUser();
+  await db.update(users).set({ onboardingDismissedAt: new Date() }).where(eq(users.id, me.id));
+  revalidatePath("/painel"); revalidatePath("/agencia");
+}
+
+/** Excluir minha conta: pede a senha e a palavra EXCLUIR, para ninguém fazer isso sem querer */
+export async function deleteAccountAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    if (str(fd, "confirm").trim().toUpperCase() !== "EXCLUIR") return { error: "Digite EXCLUIR para confirmar." };
+    const full = await db.query.users.findFirst({ where: eq(users.id, me.id) });
+    if (!full || !(await bcrypt.compare(str(fd, "password"), full.passwordHash))) return { error: "Senha incorreta." };
+    await deleteAccount(me.id);
+    await destroySession();
+    redirect("/?conta=excluida");
   });
 }

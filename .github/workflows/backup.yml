@@ -1,0 +1,47 @@
+# BACKUP SEMANAL DO BANCO (além do histórico automático do Neon).
+# Toda segunda às 6h (Brasília) faz um pg_dump e guarda como arquivo no GitHub por 30 dias
+# (aba Actions → "Backup do banco" → execução → Artifacts).
+#
+# PARA LIGAR: GitHub → Settings → Secrets and variables → Actions → New repository secret
+#   Nome: BACKUP_DATABASE_URL   Valor: a connection string do Neon (de preferência a "direta", sem -pooler)
+# Sem esse segredo, o backup só avisa que está desligado (não falha).
+#
+# ATENÇÃO: se o repositório for PÚBLICO, os arquivos de backup ficam visíveis para quem tem acesso
+# ao repositório. Mantenha o repositório privado e crie também o segredo BACKUP_PASSWORD
+# (uma senha forte): com ele, o arquivo sai criptografado (para abrir: gpg -d arquivo.dump.gpg).
+name: Backup do banco
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir configuração
+        id: cfg
+        env:
+          URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          if [ -z "$URL" ]; then echo "Backup desligado: crie o segredo BACKUP_DATABASE_URL (veja o topo deste arquivo)."; echo "on=0" >> $GITHUB_OUTPUT; else echo "on=1" >> $GITHUB_OUTPUT; fi
+      - name: pg_dump (Postgres 17)
+        if: steps.cfg.outputs.on == '1'
+        env:
+          URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          f="influ-$(date -u +%Y-%m-%d).dump"
+          /usr/lib/postgresql/17/bin/pg_dump "$URL" --format=custom --no-owner --no-privileges -f "$f"
+          if [ -n "$PASS" ]; then gpg --batch --yes --passphrase "$PASS" -c "$f" && rm "$f"; fi
+          ls -lh influ-*
+      - uses: actions/upload-artifact@v4
+        if: steps.cfg.outputs.on == '1'
+        with:
+          name: backup-banco
+          path: influ-*
+          retention-days: 30

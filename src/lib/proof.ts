@@ -42,3 +42,35 @@ export async function influencerCases(userId: string, limit = 6) {
     .orderBy(sql`${deals.metricsReach} desc nulls last`, desc(deals.completedAt)).limit(limit);
   return rows;
 }
+
+/** "Comprovado na Influ" do lado da marca: o que o criador quer saber antes de aceitar
+ *  (ela paga? aprova rápido? briga? volta a contratar?) */
+export async function brandProof(userId: string) {
+  const [s] = await db.select({
+    done: sql<number>`count(*) filter (where ${deals.status} = 'CONCLUIDA')::int`,
+    invested: sql<number>`coalesce(sum(${deals.amount} + coalesce(${deals.barterValue},0)) filter (where ${deals.status} = 'CONCLUIDA'), 0)::int`,
+    creators: sql<number>`count(distinct ${deals.influencerId}) filter (where ${deals.status} = 'CONCLUIDA')::int`,
+    paid: sql<number>`count(*) filter (where ${deals.paidAt} is not null)::int`,
+    disputed: sql<number>`count(*) filter (where ${deals.paidAt} is not null and ${deals.disputeReason} is not null)::int`,
+    approveDays: sql<number | null>`avg(extract(epoch from ${deals.completedAt} - ${deals.deliveredAt}) / 86400) filter (where ${deals.status} = 'CONCLUIDA' and ${deals.deliveredAt} is not null)::float`,
+    reach: sql<number>`coalesce(sum(${deals.metricsReach}) filter (where ${deals.metricsSubmittedAt} is not null), 0)::bigint::float`,
+    barter: sql<number>`count(*) filter (where ${deals.status} = 'CONCLUIDA' and ${deals.paymentType} <> 'DINHEIRO')::int`,
+  }).from(deals).where(eq(deals.brandId, userId));
+  const [rep] = await db.select({ n: sql<number>`count(*)::int` }).from(
+    db.select({ i: deals.influencerId }).from(deals).where(and(eq(deals.brandId, userId), eq(deals.status, "CONCLUIDA"))).groupBy(deals.influencerId).having(sql`count(*) >= 2`).as("r"));
+  return {
+    done: s.done, invested: s.invested, creators: s.creators, repeatCreators: rep?.n ?? 0, reach: s.reach, barter: s.barter,
+    // com poucas parcerias pagas a taxa engana: só a partir de 3
+    noDisputeRate: s.paid >= 3 ? Math.round(((s.paid - s.disputed) / s.paid) * 100) : null,
+    approveDays: s.approveDays === null ? null : Math.max(0, s.approveDays),
+  };
+}
+
+/** Criadores com quem a marca já trabalhou (só os que aceitaram aparecer) */
+export async function brandCreators(userId: string, limit = 8) {
+  return db.select({
+    id: users.id, name: users.name, avatar: users.avatarUrl, n: sql<number>`count(*)::int`,
+  }).from(deals).innerJoin(users, eq(users.id, deals.influencerId))
+    .where(and(eq(deals.brandId, userId), eq(deals.status, "CONCLUIDA"), sql`${deals.showcaseBrand} and ${deals.showcaseInfluencer}`))
+    .groupBy(users.id, users.name, users.avatarUrl).orderBy(sql`count(*) desc`).limit(limit);
+}

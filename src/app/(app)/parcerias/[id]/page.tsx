@@ -139,7 +139,7 @@ function NextStep({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand:
           <ActionForm action={A.generateContractAction} hidden={h} className="mt-4">
             <SubmitButton className="btn w-full" pending="Redigindo o contrato…">Gerar contrato</SubmitButton>
           </ActionForm>
-          <TermsForm d={d} />
+          <TermsForm d={d} brand={iAmBrand} />
           <Cancel d={d} />
         </Box>
       );
@@ -158,7 +158,7 @@ function NextStep({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand:
               </ActionForm>
             )}
             <p className="mt-3 text-xs text-ink-soft">Precisa mudar algo? Altere a proposta e o contrato é gerado de novo.</p>
-            <TermsForm d={d} />
+            <TermsForm d={d} brand={iAmBrand} />
             <Cancel d={d} />
           </Box>
         );
@@ -374,16 +374,16 @@ function BarterBox({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand
   );
 }
 
-function TermsForm({ d }: { d: FullDeal }) {
+function TermsForm({ d, brand }: { d: FullDeal; brand: boolean }) {
   const deadline = d.deadline ? new Date(d.deadline).toISOString().slice(0, 10) : "";
   return (
     <details className="mt-4">
       <summary className="cursor-pointer text-sm font-semibold text-plum">Alterar proposta</summary>
       <ActionForm action={A.updateTermsAction} hidden={{ dealId: d.id }} className="mt-3 flex flex-col gap-3">
-        <PaymentFields defaultType={d.paymentType} defaultAmount={d.amount ? (d.amount / 100).toFixed(2).replace(".", ",") : ""}
+        <PaymentFields locked={!brand} defaultType={d.paymentType} defaultAmount={d.amount ? (d.amount / 100).toFixed(2).replace(".", ",") : ""}
           defaultBarter={d.barterDescription ?? ""} defaultBarterValue={d.barterValue ? (d.barterValue / 100).toFixed(0) : ""} />
         <label className="field"><span>Prazo</span><input name="deadline" type="date" className="input" defaultValue={deadline} /></label>
-        <DealOptionsFields scriptRequired={d.scriptRequired} recurring={d.recurring} />
+        {brand && <DealOptionsFields scriptRequired={d.scriptRequired} recurring={d.recurring} />}
         <label className="field"><span>Rede</span>
           <select name="platform" className="input" defaultValue={d.platform}>{PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</select>
         </label>

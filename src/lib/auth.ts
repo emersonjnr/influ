@@ -60,7 +60,8 @@ export async function getCurrentUser() {
     where: eq(users.id, s.userId),
     with: { influencer: true, brand: true, agency: true },
   });
-  return user ?? null;
+  // conta excluída a pedido: a sessão antiga não vale mais
+  return user && !user.deletedAt ? user : null;
 }
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 

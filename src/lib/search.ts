@@ -1,6 +1,6 @@
 // Consultas do "feed" (o cardápio do nosso iFood): influenciadores e campanhas.
 import "server-only";
-import { and, arrayOverlaps, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
+import { and, arrayOverlaps, desc, eq, gte, ilike, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
 import { db, influencerProfiles, users, campaigns, brandProfiles, favorites } from "@/db";
 import type { Tier } from "@/db/schema";
 import { visibleTiers } from "./constants";
@@ -18,7 +18,7 @@ export type Filters = {
 export async function searchInfluencers(f: Filters, viewerTier: Tier | null, target: MatchTarget, sort: string) {
   const allowed = viewerTier ? visibleTiers(viewerTier) : undefined;
   const tiers = f.tiers?.length ? f.tiers.filter((t) => !allowed || allowed.includes(t)) : allowed;
-  const where: SQL[] = [];
+  const where: SQL[] = [isNull(users.deletedAt)];
   if (tiers) where.push(inArray(influencerProfiles.tier, tiers.length ? tiers : ["__nenhum__" as Tier]));
   if (f.niches?.length) where.push(arrayOverlaps(influencerProfiles.niches, f.niches));
   if (f.platforms?.length) where.push(arrayOverlaps(influencerProfiles.platforms, f.platforms));

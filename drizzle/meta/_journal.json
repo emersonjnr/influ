@@ -43,6 +43,13 @@
       "when": 1792209841846,
       "tag": "0005_roteiro_cupons_collab_e_mais",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792214452978,
+      "tag": "0006_lgpd_onboarding_erros",
+      "breakpoints": true
     }
   ]
 }

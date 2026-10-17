@@ -59,7 +59,7 @@ export async function completedCounts(userIds: string[], side: "influencer" | "b
 
 /** Marcas visíveis, com quantas campanhas abertas têm */
 export async function listBrands(viewerTier: Tier | null, opts: { limit?: number; q?: string; segment?: string } = {}) {
-  const where = [];
+  const where = [sql`${users.deletedAt} is null`];
   if (viewerTier) where.push(inArray(brandProfiles.tier, visibleTiers(viewerTier)));
   if (opts.segment) where.push(eq(brandProfiles.segment, opts.segment));
   if (opts.q) where.push(sql`(${brandProfiles.companyName} ilike ${"%" + opts.q + "%"} or ${brandProfiles.description} ilike ${"%" + opts.q + "%"})`);

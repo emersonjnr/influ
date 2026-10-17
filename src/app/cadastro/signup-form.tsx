@@ -105,6 +105,11 @@ export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRA
         e vai conversar com {role === "INFLUENCER" ? "marcas" : "influenciadores"} desse nível e dos vizinhos.
       </p>
       )}
+      <label className="flex items-start gap-3 text-sm text-ink-soft">
+        <input type="checkbox" name="terms" required className="mt-0.5 size-5 shrink-0 accent-[var(--color-brand)]" />
+        <span>Tenho 18 anos ou mais e li e aceito os <a href="/termos" target="_blank" className="font-semibold text-brand-deep underline">Termos de Uso</a> e
+          a <a href="/privacidade" target="_blank" className="font-semibold text-brand-deep underline">Política de Privacidade</a>.</span>
+      </label>
       <SubmitButton className="btn btn-vivid" pending="Criando conta…">Criar conta</SubmitButton>
     </ActionForm>
   );

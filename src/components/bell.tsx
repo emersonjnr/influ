@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icons } from "./icons";
+import { useAutoClose } from "./dropdown";
 
 export type BellItem = { id: string; kind: string; title: string; body: string; count: number; readAt: string | null; createdAt: string };
 
@@ -42,6 +43,7 @@ export function Bell({ initialUnread, initialItems }: { initialUnread: number; i
   const [items, setItems] = useState(initialItems);
   const ref = useRef<HTMLDetailsElement>(null);
   const path = usePathname();
+  useAutoClose(ref); // fecha ao clicar fora / Esc
 
   const refresh = useCallback(async () => {
     try {

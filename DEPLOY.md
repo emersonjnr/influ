@@ -196,6 +196,59 @@ Sem configurar nada, as mensagens de WhatsApp ficam em **modo simulado**: aparec
 
 ---
 
+## 8.3 (Quando abrir o CNPJ) Dados da empresa nos Termos
+
+Os Termos de Uso (`/termos`) e a Política de Privacidade (`/privacidade`) já estão no ar, com foro em Santos/SP e o seu Gmail como contato de privacidade.
+Nome da empresa, CNPJ e endereço aparecem como **[A PREENCHER]** (o painel do admin mostra um aviso amarelo enquanto isso).
+
+Quando tiver os dados: Vercel → seu projeto → **Settings → Environment Variables** e crie (marcando Production e Preview):
+
+| Variável | Exemplo |
+|---|---|
+| `LEGAL_COMPANY_NAME` | Influ Tecnologia Ltda. |
+| `LEGAL_CNPJ` | 00.000.000/0001-00 |
+| `LEGAL_ADDRESS` | Rua X, 100, Santos/SP |
+| `LEGAL_CONTACT_EMAIL` | (opcional) privacidade@seudominio.com.br |
+
+Depois, **Redeploy**. Não precisa mexer no código.
+
+> ⚠️ Os textos são um modelo bem feito para o MVP, mas **não substituem um advogado**. Antes de movimentar dinheiro de verdade, peça uma revisão.
+> Se mudar algo relevante no texto, troque `TERMS_VERSION` em `src/lib/legal.ts`: todo mundo aceita de novo no próximo acesso.
+
+## 8.4 (Opcional) Alerta de erros com o Sentry
+
+Sem configurar nada, todo erro já fica registrado em **Admin → 🛠️ Erros** (guardado 90 dias).
+Para receber **e-mail na hora** que algo quebrar:
+
+1. Crie conta grátis em **sentry.io** (plano Developer, 5 mil erros/mês).
+2. **Create Project** → plataforma **Next.js** → nome `influ`. Pule as instruções de instalação (o Influ já envia sozinho).
+3. Copie o **DSN** (algo como `https://abc123@o456.ingest.us.sentry.io/789`). Fica em Settings → Projects → influ → Client Keys.
+4. Vercel → Environment Variables → `SENTRY_DSN` = o DSN → Redeploy.
+5. Em Admin → Erros, o card "Sentry" passa para **Ligado**.
+
+## 8.5 Testes automáticos no GitHub (já ligados)
+
+A cada `git push`, o GitHub roda **todos os testes** sozinho (arquivo `.github/workflows/ci.yml`): sobe um banco de teste,
+gera a demo, liga o app e testa cadastro, contrato, pagamento, agência, permuta, cupom, LGPD etc. Leva uns 15 minutos.
+
+- Veja em **GitHub → seu repositório → Actions**. ✅ verde = tudo certo; ❌ vermelho = algo quebrou (o GitHub também manda e-mail).
+- Clicando numa execução com ❌, em **Artifacts** você baixa os prints e o log de cada teste.
+- Não usa o banco de produção nem nenhum segredo seu.
+- Rodar no seu PC (com o app ligado em localhost:3000 e Python + Playwright instalados): `npm run test:e2e`.
+
+## 8.6 Backup do banco
+
+1. **Neon (já vem ligado):** dá para voltar o banco para um momento recente (no plano grátis o histórico é curto, de algumas horas; confira em Settings → Storage)
+   (Neon → seu projeto → **Restore**). É o que salva um "apaguei sem querer".
+2. **Backup semanal no GitHub (liga em 2 minutos):** toda segunda às 6h, o GitHub faz uma cópia do banco e guarda 30 dias.
+   - Neon → **Connect** → desmarque *Connection pooling* → copie a connection string (sem `-pooler`).
+   - GitHub → repositório → **Settings → Secrets and variables → Actions → New repository secret**:
+     - `BACKUP_DATABASE_URL` = a connection string copiada
+     - `BACKUP_PASSWORD` = uma senha forte (o arquivo sai criptografado; guarde essa senha num lugar seguro)
+   - Para testar agora: **Actions → Backup do banco → Run workflow**.
+   - **Mantenha o repositório privado.** Para restaurar: baixe o arquivo em Artifacts, `gpg -d influ-AAAA-MM-DD.dump.gpg > influ.dump`
+     e `pg_restore --clean --no-owner -d "CONNECTION_STRING" influ.dump`.
+
 ## 9. Seu dia a dia depois disso
 
 | Quero... | Faço... |

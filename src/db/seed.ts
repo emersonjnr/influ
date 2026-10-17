@@ -441,6 +441,10 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     { userId: ze.id, kind: "CONTA", title: "Bem-vindo à Influ! 🎉", body: "Encontre influenciadores do seu nível na vitrine.", link: "/explorar", createdAt: ago(60 * 24 * 5), readAt: ago(60 * 24 * 5) },
   ]);
 
+  // contas da demo já aceitaram os Termos (a versão atual)
+  const { TERMS_VERSION } = await import("../lib/legal");
+  await db.execute(sql`update users set terms_version = ${TERMS_VERSION}, terms_accepted_at = created_at`);
+
   return {
     skipped: false,
     message: `✔ ${INF.length + extra.influencers} influenciadores, ${BR.length + extra.brands} marcas, ${extra.agencies} agências, ${extra.deals + 12} parcerias (6 meses). ` +

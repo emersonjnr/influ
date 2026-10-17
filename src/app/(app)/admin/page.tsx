@@ -8,6 +8,7 @@ import { Medal, PageTitle, StatusPill } from "@/components/ui";
 import { marketplaceAnalytics } from "@/lib/analytics";
 import { ColumnChart, DataTable, HBars, Legend } from "@/components/charts";
 import { compact } from "@/lib/constants";
+import { legalIncomplete } from "@/lib/legal";
 import type { DealStatus, Tier } from "@/db/schema";
 
 export const metadata = { title: "Admin" };
@@ -44,7 +45,10 @@ export default async function Admin() {
   return (
     <div className="flex flex-col gap-8">
       <PageTitle title="Painel da plataforma" sub="Os números que um investidor pergunta: volume transacionado, receita, dinheiro sob custódia e saúde do marketplace."
-        action={<Link href="/admin/emails" className="btn btn-ghost btn-sm">✉️ Mensagens enviadas</Link>} />
+        action={<div className="flex flex-wrap gap-2"><Link href="/admin/emails" className="btn btn-ghost btn-sm">✉️ Mensagens enviadas</Link><Link href="/admin/erros" className="btn btn-ghost btn-sm">🛠️ Erros</Link></div>} />
+      {legalIncomplete() && (
+        <p className="rounded-xl bg-alert-soft p-3 text-sm text-alert">Os Termos e a Política de Privacidade ainda mostram <b>[A PREENCHER]</b> no nome/CNPJ/endereço da empresa. Preencha as variáveis <code>LEGAL_*</code> no Vercel quando abrir o CNPJ (veja DEPLOY.md).</p>
+      )}
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Receita total" value={brl(m.revenue + m.boostRevenue + m.creditRevenue)} money />

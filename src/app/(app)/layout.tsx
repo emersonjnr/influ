@@ -8,10 +8,15 @@ import { Avatar, Medal } from "@/components/ui";
 import { logoutAction } from "@/app/actions";
 import { brl } from "@/lib/constants";
 import { Bell } from "@/components/bell";
+import { Dropdown } from "@/components/dropdown";
 import { listNotifications, unreadCount } from "@/lib/notify";
+import { redirect } from "next/navigation";
+import { TERMS_VERSION } from "@/lib/legal";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireUser();
+  // Termos/Privacidade novos (ou conta antiga sem aceite): aceita uma vez e volta
+  if (me.role !== "ADMIN" && me.termsVersion !== TERMS_VERSION) redirect("/aceitar-termos");
   // parcerias que estão esperando uma ação deste usuário (vira o número no sino/carrinho)
   const active = await db.select().from(deals).where(and(
     or(eq(deals.brandId, me.id), eq(deals.influencerId, me.id)),
@@ -47,7 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </>
           )}
 
-          <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <div className={`ml-auto flex items-center gap-1 ${isAgency ? "" : "md:ml-0"}`}>
             {me.city && (
               <span className="hidden items-center gap-1 px-2 text-sm font-semibold text-ink-soft xl:flex">
                 <span className="text-pink">{Icons.pin}</span>{me.city}, {me.state}
@@ -63,7 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 <span className="block text-[.7rem] text-mute">{active.length} {active.length === 1 ? "parceria" : "parcerias"}</span>
               </span>
             </Link>}
-            <details className="relative">
+            <Dropdown className="relative">
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full p-1 hover:bg-brand-soft [&::-webkit-details-marker]:hidden">
                 <Avatar name={displayName} size={36} src={me.avatarUrl} />
               </summary>
@@ -81,6 +86,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   [`/agencias/${me.id}`, "Página pública da agência"],
                   ["/carteira", `Carteira · ${brl(me.balance)}`],
                   ["/notificacoes", "Notificações"],
+                  ["/conta", "Privacidade e dados"],
                 ] : [
                   me.influencer ? [`/influenciadores/${me.id}`, "Meu perfil público"] : me.brand ? [`/marcas/${me.id}`, "Perfil da marca"] : null,
                   me.role !== "ADMIN" ? ["/perfil", "Meu painel"] : ["/admin", "Painel da plataforma"],
@@ -91,6 +97,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   ["/favoritos", "Favoritos"],
                   ["/notificacoes", "Notificações"],
                   ["/indique", "🎁 Indique e ganhe"],
+                  ["/conta", "Privacidade e dados"],
                 ]).filter(Boolean).map((x) => (
                   <Link key={x![0]} href={x![0]} className="block rounded-lg px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-brand-soft hover:text-ink">{x![1]}</Link>
                 ))}
@@ -98,12 +105,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   <button className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-danger-soft">Sair</button>
                 </form>
               </div>
-            </details>
+            </Dropdown>
           </div>
         </div>
         <div className="px-4 pb-3 md:hidden"><SearchBox /></div>
       </header>
       <main className="mx-auto max-w-7xl px-4 pt-6">{children}</main>
+      <footer className="mx-auto mt-12 flex max-w-7xl flex-wrap justify-center gap-x-5 gap-y-1 px-4 text-xs text-mute">
+        <Link href="/termos" className="hover:text-ink">Termos de Uso</Link>
+        <Link href="/privacidade" className="hover:text-ink">Privacidade</Link>
+        <Link href="/conta" className="hover:text-ink">Meus dados</Link>
+        <span>© {new Date().getFullYear()} Influ</span>
+      </footer>
       {!isAgency && <BottomNav role={me.role} pending={pending} avatar={<Avatar name={displayName} size={24} src={me.avatarUrl} />} />}
     </div>
   );

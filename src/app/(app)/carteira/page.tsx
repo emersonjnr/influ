@@ -88,7 +88,17 @@ export default async function Carteira() {
             </li>
           ))}
         </ul>
-      ) : <p className="panel p-5 text-mute">Sem movimentações ainda.</p>}
+      ) : (
+        <div className="panel p-5 text-sm text-ink-soft">
+          <p className="font-bold text-ink">Sem movimentações ainda</p>
+          <p className="mt-1">{isBrand
+            ? "Quando você depositar o valor de uma parceria, ele aparece aqui como \"retido\" até você aprovar a entrega."
+            : me.role === "AGENCY"
+              ? "A parte da agência cai aqui sozinha quando uma parceria do seu time é concluída."
+              : "Quando uma marca aprovar sua entrega, o pagamento cai aqui e você pode sacar."}</p>
+          <Link href={isBrand ? "/explorar" : me.role === "AGENCY" ? "/agencia" : "/explorar?tab=campanhas"} className="btn btn-sm mt-3">{isBrand ? "Encontrar criadores" : me.role === "AGENCY" ? "Ver meu time" : "Ver campanhas"}</Link>
+        </div>
+      )}
     </div>
   );
 }

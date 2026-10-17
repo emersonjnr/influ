@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run vercel-build",
+  "crons": [
+    {
+      "path": "/api/cron/liberacoes",
+      "schedule": "0 12 * * *"
+    }
+  ],
+  "regions": [
+    "gru1"
+  ]
+}

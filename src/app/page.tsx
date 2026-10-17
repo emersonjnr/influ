@@ -28,7 +28,8 @@ const STEPS = [
   ["Entregue e receba", "Publicou, a marca aprova e o valor é liberado. Se ela sumir, libera sozinho em 3 dias."],
 ];
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ conta?: string }> }) {
+  const deleted = (await searchParams).conta === "excluida";
   const session = await getSession();
   const cases = await successCases(8);
   const [stats] = await db.execute<{ inf: number; brands: number; camps: number }>(sql`
@@ -180,8 +181,17 @@ export default async function Home() {
       </section>
 
       <footer className="border-t border-line py-8 text-center text-sm text-mute">
+        <nav className="mb-2 flex justify-center gap-5 font-semibold">
+          <Link href="/termos" className="hover:text-ink">Termos de Uso</Link>
+          <Link href="/privacidade" className="hover:text-ink">Política de Privacidade</Link>
+        </nav>
         Influ · MVP de demonstração · pagamentos simulados
       </footer>
+      {deleted && (
+        <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-ink p-4 text-sm text-white shadow-xl">
+          Sua conta foi excluída e seus dados pessoais foram apagados. Obrigado por ter usado a Influ.
+        </div>
+      )}
     </div>
   );
 }
