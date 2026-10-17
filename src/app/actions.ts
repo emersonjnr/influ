@@ -1,0 +1,579 @@
+"use server";
+// Server Actions: funções que rodam no servidor e são chamadas direto pelos formulários.
+// Cada uma valida a entrada, aplica a regra de negócio e devolve { error } ou { ok }.
+import bcrypt from "bcryptjs";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { db, users, loginAttempts, influencerProfiles, brandProfiles, campaigns, offers, portfolioItems, socialAccounts, favorites } from "@/db";
+import { cleanText } from "@/lib/moderation";
+import type { SocialLinks } from "@/db/schema";
+import { createSession, destroySession, requireUser } from "@/lib/auth";
+import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS } from "@/lib/constants";
+import { saveImage } from "@/lib/media";
+import { buyBoost } from "@/lib/boosts";
+import * as D from "@/lib/deals";
+import * as S from "@/lib/social";
+import { generateBriefing } from "@/lib/ai";
+
+export type ActionState = { error?: string; ok?: string; data?: Record<string, unknown> } | undefined;
+
+const toCents = (v: FormDataEntryValue | null) => Math.round(Number(String(v ?? "0").replace(/\./g, "").replace(",", ".")) * 100);
+const list = (fd: FormData, k: string) => fd.getAll(k).map(String).filter(Boolean);
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+
+async function guard(fn: () => Promise<ActionState | void>): Promise<ActionState> {
+  try {
+    return (await fn()) ?? { ok: "Feito!" };
+  } catch (e) {
+    if (e instanceof D.DealError || e instanceof z.ZodError) {
+      return { error: e instanceof z.ZodError ? e.issues[0].message : e.message };
+    }
+    // redirect() do Next funciona lançando um erro especial: deixamos passar
+    if ((e as { digest?: string })?.digest?.startsWith("NEXT_REDIRECT")) throw e;
+    console.error(e);
+    return { error: "Algo deu errado. Tente de novo." };
+  }
+}
+
+// ======================= AUTENTICAÇÃO =======================
+const MAX_LOGIN_FAILURES = 5;
+const LOCK_MINUTES = 15;
+
+export async function loginAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const email = str(fd, "email").toLowerCase();
+  const [attempt] = await db.select().from(loginAttempts).where(eq(loginAttempts.email, email));
+  if (attempt?.lockedUntil && attempt.lockedUntil > new Date()) {
+    const min = Math.ceil((+attempt.lockedUntil - Date.now()) / 60000);
+    return { error: `Muitas tentativas erradas. Tente de novo em ${min} minuto${min > 1 ? "s" : ""}.` };
+  }
+  const user = await db.query.users.findFirst({ where: eq(users.email, email) });
+  if (!user || !(await bcrypt.compare(str(fd, "password"), user.passwordHash))) {
+    const failures = (attempt?.failures ?? 0) + 1;
+    const lock = failures >= MAX_LOGIN_FAILURES;
+    await db.insert(loginAttempts).values({ email, failures: lock ? 0 : failures, lockedUntil: lock ? new Date(Date.now() + LOCK_MINUTES * 60000) : null })
+      .onConflictDoUpdate({ target: loginAttempts.email, set: { failures: lock ? 0 : failures, lockedUntil: lock ? new Date(Date.now() + LOCK_MINUTES * 60000) : null, updatedAt: new Date() } });
+    return { error: lock ? `Muitas tentativas erradas. Login bloqueado por ${LOCK_MINUTES} minutos.` : "E-mail ou senha incorretos." };
+  }
+  if (attempt) await db.delete(loginAttempts).where(eq(loginAttempts.email, email));
+  await createSession({ userId: user.id, role: user.role });
+  redirect(user.role === "ADMIN" ? "/admin" : "/painel");
+}
+
+export async function logoutAction() {
+  await destroySession();
+  redirect("/");
+}
+
+const signupSchema = z.object({
+  role: z.enum(["INFLUENCER", "BRAND"]),
+  name: z.string().min(2, "Informe seu nome."),
+  email: z.string().email("E-mail inválido."),
+  password: z.string().min(6, "A senha precisa de pelo menos 6 caracteres."),
+  city: z.string().min(2, "Informe a cidade."),
+  state: z.string().length(2, "Escolha o estado."),
+});
+
+export async function signupAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const base = signupSchema.parse(Object.fromEntries(fd));
+    const exists = await db.query.users.findFirst({ where: eq(users.email, base.email.toLowerCase()) });
+    if (exists) return { error: "Já existe uma conta com esse e-mail." };
+
+    if (base.role === "INFLUENCER") {
+      // seguidores informados rede por rede (campos followers_INSTAGRAM, followers_TIKTOK...)
+      const niches = list(fd, "niches"), platforms = list(fd, "platforms").filter((p) => (PLATFORMS as readonly string[]).includes(p));
+      if (!niches.length || !platforms.length) return { error: "Escolha pelo menos um nicho e uma rede social." };
+      const perNetwork = platforms.map((p) => ({ platform: p, followers: Number(str(fd, `followers_${p}`).replace(/\D/g, "")) }));
+      if (perNetwork.some((n) => !n.followers)) return { error: "Informe os seguidores de cada rede escolhida." };
+      const followers = perNetwork.reduce((a, b) => a + b.followers, 0);
+      const handle = "@" + (str(fd, "handle") || base.name.toLowerCase().replace(/\s/g, "")).replace(/^@/, "");
+      const id = await db.transaction(async (tx) => {
+        const [u] = await tx.insert(users).values({
+          email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
+          name: base.name, role: "INFLUENCER", city: base.city, state: base.state,
+        }).returning();
+        await tx.insert(influencerProfiles).values({
+          userId: u.id, handle,
+          bio: cleanText(str(fd, "bio")) || "Criador de conteúdo na Influ.", niches, platforms,
+          contentTypes: ["Reels", "Stories"], followers, engagementRate: Number(str(fd, "engagement").replace(",", ".")) || 3,
+          priceFrom: toCents(fd.get("priceFrom")) || 10000, tier: influencerTier(followers),
+          socialLinks: Object.fromEntries(platforms.map((p) => [p, SOCIAL_URL[p] + handle.slice(1)])),
+        });
+        await tx.insert(socialAccounts).values(perNetwork.map((n) => ({
+          userId: u.id, platform: n.platform, handle, url: SOCIAL_URL[n.platform] + handle.slice(1), followers: n.followers,
+        })));
+        return u.id;
+      });
+      await createSession({ userId: id, role: "INFLUENCER" });
+    } else {
+      const budget = toCents(fd.get("monthlyBudget"));
+      if (!str(fd, "companyName")) return { error: "Informe o nome da empresa." };
+      if (budget < 10000) return { error: "Informe a verba mensal de marketing (mínimo R$ 100)." };
+      const id = await db.transaction(async (tx) => {
+        const [u] = await tx.insert(users).values({
+          email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
+          name: base.name, role: "BRAND", city: base.city, state: base.state,
+        }).returning();
+        await tx.insert(brandProfiles).values({
+          userId: u.id, companyName: str(fd, "companyName"), segment: str(fd, "segment") || "lifestyle",
+          description: str(fd, "description") || "Marca na Influ.", website: str(fd, "website") || null,
+          monthlyBudget: budget, tier: brandTier(budget),
+        });
+        return u.id;
+      });
+      await createSession({ userId: id, role: "BRAND" });
+    }
+    redirect("/painel");
+  });
+}
+
+// ======================= PERFIL =======================
+function audienceFields(fd: FormData) {
+  const pctRaw = str(fd, "audienceFemalePct").replace(/\D/g, "");
+  const female = pctRaw ? Math.max(0, Math.min(100, Number(pctRaw))) : null;
+  const ages: Record<string, number> = {};
+  for (const band of AGE_BANDS) {
+    const v = Number(str(fd, `age_${band}`).replace(/\D/g, ""));
+    if (v > 0) ages[band] = Math.min(100, v);
+  }
+  const topAge = Object.entries(ages).sort((a, b) => b[1] - a[1])[0]?.[0];
+  return {
+    audienceFemalePct: female, audienceAges: ages,
+    audienceGender: female == null ? null : female >= 50 ? `${female}% mulheres` : `${100 - female}% homens`,
+    audienceAge: topAge ? `${topAge} anos` : null,
+  };
+}
+
+/** Lê os links de redes sociais do formulário (campos social_INSTAGRAM, social_TIKTOK...) */
+function socialLinks(fd: FormData): SocialLinks {
+  const out: SocialLinks = {};
+  for (const k of SOCIAL_FIELDS) {
+    let v = str(fd, `social_${k}`);
+    if (!v) continue;
+    if (!/^https?:\/\//.test(v)) v = "https://" + v.replace(/^@/, "");
+    out[k] = v.slice(0, 300);
+  }
+  return out;
+}
+
+export async function updateProfileAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const avatarUrl = (await saveImage(me.id, fd.get("avatar"))) ?? me.avatarUrl;
+    const coverUrl = (await saveImage(me.id, fd.get("cover"))) ?? me.coverUrl;
+    await db.update(users).set({
+      name: str(fd, "name") || me.name, city: str(fd, "city") || null, state: str(fd, "state") || null, avatarUrl, coverUrl,
+    }).where(eq(users.id, me.id));
+    if (me.influencer) {
+      // seguidores, redes e nível vêm da aba "Redes sociais" (syncFollowers)
+      await db.update(influencerProfiles).set({
+        handle: str(fd, "handle"), bio: cleanText(str(fd, "bio")), niches: list(fd, "niches"),
+        contentTypes: str(fd, "contentTypes").split(",").map((x) => x.trim()).filter(Boolean),
+        engagementRate: Number(str(fd, "engagement").replace(",", ".")) || me.influencer.engagementRate,
+        priceFrom: toCents(fd.get("priceFrom")) || me.influencer.priceFrom,
+        // público: % feminino e faixa etária alimentam as Estatísticas e os filtros "sexo" e "idade"
+        ...audienceFields(fd),
+        audienceTopCity: str(fd, "audienceTopCity") || null,
+      }).where(eq(influencerProfiles.id, me.influencer.id));
+    }
+    if (me.brand) {
+      const budget = toCents(fd.get("monthlyBudget")) || me.brand.monthlyBudget;
+      await db.update(brandProfiles).set({
+        companyName: str(fd, "companyName"), segment: str(fd, "segment"), description: cleanText(str(fd, "description")),
+        website: str(fd, "website") || null, monthlyBudget: budget, tier: brandTier(budget),
+        socialLinks: socialLinks(fd), lookingFor: cleanText(str(fd, "lookingFor")) || null,
+      }).where(eq(brandProfiles.id, me.brand.id));
+    }
+    revalidatePath("/", "layout");
+    return { ok: "Perfil salvo. Seu nível foi recalculado." };
+  });
+}
+
+export async function addPortfolioAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    if (!str(fd, "title")) return { error: "Dê um título ao trabalho." };
+    const imageUrl = await saveImage(me.id, fd.get("image"));
+    let url = str(fd, "url");
+    if (url && !/^https?:\/\//.test(url)) url = "https://" + url;
+    await db.insert(portfolioItems).values({
+      userId: me.id, title: cleanText(str(fd, "title")), partner: str(fd, "partner") || null, url: url || null,
+      imageUrl, platform: str(fd, "platform") || null, results: cleanText(str(fd, "results")) || null,
+    });
+    revalidatePath("/perfil", "layout");
+    return { ok: "Trabalho adicionado ao portfólio." };
+  });
+}
+
+export async function deletePortfolioAction(fd: FormData) {
+  const me = await requireUser();
+  const item = await db.query.portfolioItems.findFirst({ where: eq(portfolioItems.id, str(fd, "id")) });
+  if (item && item.userId === me.id) await db.delete(portfolioItems).where(eq(portfolioItems.id, item.id));
+  revalidatePath("/perfil", "layout");
+}
+
+// ======================= DESTAQUE PAGO =======================
+export async function buyBoostAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const days = Number(fd.get("days"));
+    if (!BOOST_PLANS.some((p) => p.days === days)) return { error: "Escolha um plano." };
+    // "target" = "PERFIL" ou o id de uma campanha da marca
+    const target = str(fd, "target") || "PERFIL";
+    const kind = target === "PERFIL" ? "PERFIL" : "CAMPANHA";
+    const b = await buyBoost(me, kind, days, kind === "CAMPANHA" ? target : null);
+    revalidatePath("/", "layout");
+    const fmt = b.endsAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    return { ok: `Destaque ativado! ${kind === "CAMPANHA" ? "Sua campanha" : "Seu perfil"} aparece no topo até ${fmt}.` };
+  });
+}
+
+/** Lê a duração digitada: "30" segundos, ou "2:30" (minutos:segundos), ou "3 min" */
+function parseDuration(v: string) {
+  if (!v) return null;
+  const mmss = v.match(/^(\d+):(\d{1,2})$/);
+  if (mmss) return Number(mmss[1]) * 60 + Number(mmss[2]);
+  const n = Number(v.replace(",", ".").replace(/[^\d.]/g, ""));
+  if (!n) return null;
+  return /min/i.test(v) ? Math.round(n * 60) : Math.round(n);
+}
+
+export async function saveOfferAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    if (!me.influencer) return { error: "Apenas influenciadores cadastram serviços." };
+    const price = toCents(fd.get("price"));
+    const format = str(fd, "format") || "Combo";
+    const platform = str(fd, "platform") || me.influencer.platforms[0];
+    const durationSec = VIDEO_FORMATS.includes(format) ? parseDuration(str(fd, "duration")) : null;
+    if (price < 1000) return { error: "Informe o preço (mínimo R$ 10)." };
+    if (VIDEO_FORMATS.includes(format) && !durationSec) return { error: "Informe a duração do vídeo (ex.: 30 s ou 2:30)." };
+    const image = await saveImage(me.id, fd.get("image"));
+    const tags = str(fd, "tags").split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean).slice(0, 8);
+    const values = {
+      ...(image ? { imageUrl: image } : {}), tags,
+      title: cleanText(str(fd, "title")) || `${format} no ${PLATFORM_LABEL[platform] ?? platform}`,
+      description: cleanText(str(fd, "description")), platform, format, durationSec, price,
+      deliveryDays: Math.max(1, Math.min(90, Number(str(fd, "deliveryDays")) || 7)),
+    };
+    const id = str(fd, "id");
+    if (id) {
+      const o = await db.query.offers.findFirst({ where: eq(offers.id, id) });
+      if (!o || o.influencerId !== me.influencer.id) return { error: "Serviço não encontrado." };
+      await db.update(offers).set(values).where(eq(offers.id, id));
+    } else {
+      await db.insert(offers).values({ ...values, influencerId: me.influencer.id });
+    }
+    revalidatePath("/perfil", "layout");
+    return { ok: id ? "Serviço atualizado." : "Serviço publicado no seu perfil." };
+  });
+}
+
+export async function toggleOfferAction(fd: FormData) {
+  const me = await requireUser("INFLUENCER");
+  const o = await db.query.offers.findFirst({ where: eq(offers.id, str(fd, "id")) });
+  if (o && o.influencerId === me.influencer?.id) await db.update(offers).set({ active: !o.active }).where(eq(offers.id, o.id));
+  revalidatePath("/perfil", "layout");
+}
+
+// ======================= REDES SOCIAIS =======================
+/** Recalcula seguidores totais, redes e nível a partir das contas cadastradas */
+async function syncFollowers(userId: string) {
+  const accs = await db.select().from(socialAccounts).where(eq(socialAccounts.userId, userId));
+  if (!accs.length) return;
+  const total = accs.reduce((a, b) => a + b.followers, 0);
+  const platforms = accs.filter((a) => a.platform !== "SITE").map((a) => a.platform);
+  await db.update(influencerProfiles).set({
+    followers: total, tier: influencerTier(total), platforms,
+    socialLinks: Object.fromEntries(accs.filter((a) => a.url).map((a) => [a.platform, a.url!])),
+  }).where(eq(influencerProfiles.userId, userId));
+}
+
+const SOCIAL_URL: Record<string, string> = {
+  INSTAGRAM: "https://instagram.com/", TIKTOK: "https://tiktok.com/@", YOUTUBE: "https://youtube.com/@",
+  KWAI: "https://kwai.com/@", X: "https://x.com/", TWITCH: "https://twitch.tv/",
+};
+
+export async function saveSocialAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const platform = str(fd, "platform");
+    if (!(PLATFORMS as readonly string[]).includes(platform)) return { error: "Escolha a rede." };
+    const handle = "@" + str(fd, "handle").replace(/^@/, "").replace(/\s/g, "");
+    if (handle.length < 3) return { error: "Informe o @ da conta." };
+    const followers = Number(str(fd, "followers").replace(/\D/g, ""));
+    if (!followers) return { error: "Informe quantos seguidores tem nessa rede." };
+    let url = str(fd, "url");
+    if (!url) url = SOCIAL_URL[platform] + handle.slice(1);
+    if (!/^https?:\/\//.test(url)) url = "https://" + url;
+    await db.insert(socialAccounts).values({ userId: me.id, platform, handle, url, followers })
+      .onConflictDoUpdate({ target: [socialAccounts.userId, socialAccounts.platform], set: { handle, url, followers, verified: false } });
+    await syncFollowers(me.id);
+    revalidatePath("/", "layout");
+    return { ok: `${PLATFORM_LABEL[platform]} salvo. Seguidores totais e nível recalculados.` };
+  });
+}
+
+export async function deleteSocialAction(fd: FormData) {
+  const me = await requireUser("INFLUENCER");
+  const acc = await db.query.socialAccounts.findFirst({ where: eq(socialAccounts.id, str(fd, "id")) });
+  if (acc && acc.userId === me.id) {
+    await db.delete(socialAccounts).where(eq(socialAccounts.id, acc.id));
+    await syncFollowers(me.id);
+  }
+  revalidatePath("/", "layout");
+}
+
+// ======================= FAVORITOS =======================
+export async function toggleFavoriteAction(targetUserId: string) {
+  const me = await requireUser();
+  const existing = await db.query.favorites.findFirst({
+    where: and(eq(favorites.userId, me.id), eq(favorites.targetUserId, targetUserId)),
+  });
+  if (existing) await db.delete(favorites).where(eq(favorites.id, existing.id));
+  else await db.insert(favorites).values({ userId: me.id, targetUserId }).onConflictDoNothing();
+  revalidatePath("/favoritos");
+  return !existing;
+}
+
+// ======================= MODERAÇÃO (admin) =======================
+export async function resetStrikesAction(fd: FormData) {
+  const me = await requireUser("ADMIN");
+  if (me.role !== "ADMIN") return;
+  await db.update(users).set({ strikes: 0, chatBlockedUntil: null }).where(eq(users.id, str(fd, "userId")));
+  revalidatePath("/admin");
+}
+
+export async function deleteOfferAction(fd: FormData) {
+  const me = await requireUser("INFLUENCER");
+  const id = str(fd, "id");
+  const o = await db.query.offers.findFirst({ where: eq(offers.id, id) });
+  if (o && o.influencerId === me.influencer?.id) await db.delete(offers).where(eq(offers.id, id));
+  revalidatePath("/perfil", "layout");
+}
+
+// ======================= CAMPANHAS =======================
+export async function briefingAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const idea = str(fd, "idea");
+    if (idea.length < 10) return { error: "Descreva a ideia com pelo menos uma frase." };
+    const b = await generateBriefing(idea, me.brand?.companyName ?? me.name, me.brand?.segment ?? "");
+    return { ok: b.source === "ia" ? "Briefing gerado pela IA. Revise e publique." : "Rascunho gerado (IA desligada). Revise e publique.", data: b };
+  });
+}
+
+export async function createCampaignAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    if (!me.brand) return { error: "Complete o perfil da marca." };
+    const budget = toCents(fd.get("budget"));
+    const niches = list(fd, "niches").filter((n) => NICHES.includes(n));
+    const platforms = list(fd, "platforms").filter((p) => (PLATFORMS as readonly string[]).includes(p));
+    if (!str(fd, "title") || !str(fd, "deliverables")) return { error: "Preencha título e entregas." };
+    if (budget < 1000) return { error: "Orçamento mínimo de R$ 10." };
+    if (!platforms.length) return { error: "Escolha pelo menos uma rede social." };
+    const local = fd.get("local") === "on";
+    const [c] = await db.insert(campaigns).values({
+      brandId: me.brand.id, title: cleanText(str(fd, "title")), description: cleanText(str(fd, "description")),
+      deliverables: cleanText(str(fd, "deliverables")), niches, platforms, budget, tier: me.brand.tier,
+      city: local ? me.city : null, state: local ? me.state : null,
+    }).returning();
+    redirect(`/campanhas/${c.id}`);
+  });
+}
+
+export async function toggleCampaignAction(fd: FormData) {
+  const me = await requireUser("BRAND");
+  const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, str(fd, "id")) });
+  if (c && c.brandId === me.brand?.id) await db.update(campaigns).set({ open: !c.open }).where(eq(campaigns.id, c.id));
+  revalidatePath(`/campanhas/${str(fd, "id")}`);
+}
+
+// ======================= PARCERIAS =======================
+export async function createDealAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const deadline = str(fd, "deadline");
+    const deal = await D.createDeal({
+      me, otherUserId: str(fd, "otherUserId"), campaignId: str(fd, "campaignId") || null,
+      title: str(fd, "title"), deliverables: str(fd, "deliverables"), platform: str(fd, "platform"),
+      amount: toCents(fd.get("amount")), deadline: deadline ? new Date(deadline + "T23:59:00-03:00") : null,
+      message: str(fd, "message"), repeatOfId: str(fd, "repeatOfId") || null,
+    });
+    redirect(`/parcerias/${deal.id}`);
+  });
+}
+
+async function withDeal(fd: FormData, fn: (d: D.FullDeal, me: Awaited<ReturnType<typeof requireUser>>) => Promise<unknown>): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const d = await D.loadDeal(str(fd, "dealId"), me);
+    if (!d) return { error: "Parceria não encontrada." };
+    await fn(d, me);
+    revalidatePath(`/parcerias/${d.id}`);
+  });
+}
+
+export async function updateTermsAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.updateTerms(d, me, {
+    amount: toCents(fd.get("amount")), deliverables: str(fd, "deliverables"), platform: str(fd, "platform"),
+    deadline: str(fd, "deadline") ? new Date(str(fd, "deadline") + "T23:59:00-03:00") : null,
+  }));
+}
+export async function generateContractAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.generateContract(d, me));
+}
+export async function signContractAction(_: ActionState, fd: FormData) {
+  const h = await headers();
+  const meta = `IP ${h.get("x-forwarded-for")?.split(",")[0] ?? "local"} · ${h.get("user-agent")?.slice(0, 120) ?? ""}`;
+  return withDeal(fd, (d, me) => D.signContract(d, me, meta));
+}
+export async function payEscrowAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.payEscrow(d, me));
+}
+export async function submitDeliveryAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.submitDelivery(d, me, str(fd, "url"), str(fd, "notes")));
+}
+export async function approveDeliveryAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.approveDelivery(d, me));
+}
+export async function disputeAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.openDispute(d, me, str(fd, "reason")));
+}
+export async function resolveDisputeAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.resolveDispute(d, me, str(fd, "winner") === "brand" ? "brand" : "influencer"));
+}
+export async function cancelDealAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.cancelDeal(d, me));
+}
+export async function reviewAction(_: ActionState, fd: FormData) {
+  const criteria: Record<string, number> = {};
+  for (const [k, v] of fd.entries()) if (k.startsWith("c_")) criteria[k.slice(2)] = Number(v);
+  return withDeal(fd, (d, me) => D.reviewDeal(d, me, criteria, str(fd, "comment"), fd.get("showcase") === "on"));
+}
+
+// ======================= CARTEIRA =======================
+export async function topUpAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await D.topUp(me, toCents(fd.get("amount")));
+    revalidatePath("/carteira");
+    return { ok: "Pix recebido! Saldo atualizado." };
+  });
+}
+export async function withdrawAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await D.withdraw(me, toCents(fd.get("amount")));
+    revalidatePath("/carteira");
+    return { ok: "Saque solicitado. Cai na sua conta em até 1 dia útil (simulado)." };
+  });
+}
+
+// ======================= REDE SOCIAL =======================
+export async function createPostAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const imageUrl = await saveImage(me.id, fd.get("image"));
+    await S.createPost(me, str(fd, "text"), imageUrl, { offerId: str(fd, "offerId") || null, campaignId: str(fd, "campaignId") || null });
+    revalidatePath("/feed"); revalidatePath("/painel");
+    return { ok: "Publicado!" };
+  });
+}
+export async function deletePostAction(fd: FormData) {
+  const me = await requireUser();
+  await S.deletePost(me, str(fd, "postId"));
+  revalidatePath("/feed");
+}
+export async function toggleLikeAction(postId: string) {
+  const me = await requireUser();
+  return S.toggleLike(me, postId);
+}
+export async function addCommentAction(postId: string, text: string) {
+  const me = await requireUser();
+  try {
+    const c = await S.addComment(me, postId, text);
+    return { ok: true as const, comment: { id: c.id, text: c.text, name: me.brand?.companyName ?? me.name, avatarUrl: me.avatarUrl } };
+  } catch (e) {
+    return { ok: false as const, error: e instanceof D.DealError ? e.message : "Falha ao comentar." };
+  }
+}
+export async function listCommentsAction(postId: string) {
+  await requireUser();
+  const rows = await S.listComments(postId);
+  return rows.map((c) => ({ id: c.id, text: c.text, name: c.user.brand?.companyName ?? c.user.name, avatarUrl: c.user.avatarUrl, createdAt: c.createdAt.toISOString() }));
+}
+export async function sharePostAction(postId: string) {
+  await requireUser();
+  return S.sharePost(postId);
+}
+export async function toggleFollowAction(targetId: string) {
+  const me = await requireUser();
+  const v = await S.toggleFollow(me, targetId);
+  revalidatePath("/feed");
+  return v;
+}
+
+// ======================= CONTRATAR SERVIÇO (vitrine) =======================
+export async function hireOfferAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const addonIdx = fd.getAll("addon").map(Number).filter((n) => Number.isInteger(n));
+    const deal = await D.hireOffer(me, str(fd, "offerId"), addonIdx, str(fd, "platform") || null, str(fd, "message"));
+    redirect(`/parcerias/${deal.id}`);
+  });
+}
+
+export async function answerProposalAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.answerProposal(d, me, str(fd, "messageId"), str(fd, "answer") === "aceitar"));
+}
+
+// ======================= ANUNCIAR (assistente em 3 passos) =======================
+/** Influenciador anuncia um serviço; marca anuncia uma campanha. Opcionalmente vira post no feed. */
+export async function anunciarAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const title = cleanText(str(fd, "title"));
+    const about = cleanText(str(fd, "about"));
+    const price = toCents(fd.get("price"));
+    const platforms = list(fd, "platforms").filter((p) => (PLATFORMS as readonly string[]).includes(p));
+    const tags = str(fd, "tags").split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean).slice(0, 8);
+    const addons = fd.getAll("addonName").map((n, i) => ({ name: cleanText(String(n)).trim(), price: toCents(fd.getAll("addonPrice")[i] ?? "0") }))
+      .filter((a) => a.name && a.price >= 0);
+    const amount = Number(str(fd, "prazo")) || 0;
+    const hours = str(fd, "unidade") === "d" ? amount * 24 : amount;
+    if (title.length < 4) return { error: "Dê um título ao anúncio (passo 1)." };
+    if (!platforms.length) return { error: "Escolha ao menos uma plataforma (passo 2)." };
+    if (price < 1000) return { error: "Informe o preço (mínimo R$ 10, passo 3)." };
+    if (!hours) return { error: "Informe o prazo (passo 3)." };
+    const imageUrl = await saveImage(me.id, fd.get("image"));
+    let link: { offerId?: string; campaignId?: string } = {};
+
+    if (me.influencer) {
+      const format = str(fd, "format") || "Combo";
+      const [o] = await db.insert(offers).values({
+        influencerId: me.influencer.id, title, description: about, platform: platforms[0], format,
+        durationSec: VIDEO_FORMATS.includes(format) ? parseDuration(str(fd, "duration")) : null,
+        imageUrl, tags, addons, deliveryHours: hours, deliveryDays: Math.max(1, Math.ceil(hours / 24)), price,
+      }).returning();
+      link = { offerId: o.id };
+    } else if (me.brand) {
+      const [c] = await db.insert(campaigns).values({
+        brandId: me.brand.id, title, description: about, imageUrl, tags,
+        deliverables: [`- ${str(fd, "format") || "Divulgação"} em ${platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}`,
+          ...addons.map((a) => `- ${a.name}`), `- Prazo: ${hours % 24 === 0 ? hours / 24 + " dias" : hours + " horas"} após o depósito`].join("\n"),
+        niches: tags.filter((t) => NICHES.includes(t)).length ? tags.filter((t) => NICHES.includes(t)) : [me.brand.segment],
+        platforms, budget: price, tier: me.brand.tier,
+      }).returning();
+      link = { campaignId: c.id };
+    } else return { error: "Apenas influenciadores e marcas anunciam." };
+
+    if (fd.get("publicar") === "on") await S.createPost(me, `${title}\n\n${about}`.slice(0, 1500), imageUrl, link);
+    revalidatePath("/", "layout");
+    redirect(link.offerId ? `/servicos/${link.offerId}` : `/campanhas/${link.campaignId}`);
+  });
+}

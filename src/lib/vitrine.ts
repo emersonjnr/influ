@@ -1,0 +1,97 @@
+// Consultas da vitrine (o "cardápio"): serviços, influenciadores, marcas e campanhas
+// sempre respeitando o nível de quem está olhando.
+import "server-only";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { db, offers, influencerProfiles, users, brandProfiles, campaigns, socialAccounts, deals } from "@/db";
+import type { Tier } from "@/db/schema";
+import { visibleTiers } from "./constants";
+import { activeBoosts, recordImpressions } from "./boosts";
+
+/** Serviços à venda (vitrine de produtos). Destacados primeiro, depois por nota. */
+export async function listServices(viewerTier: Tier | null, opts: { limit?: number; platform?: string; maxPrice?: number; niche?: string; q?: string; sort?: string; perUser?: number } = {}) {
+  const where = [eq(offers.active, true)];
+  if (viewerTier) where.push(inArray(influencerProfiles.tier, visibleTiers(viewerTier)));
+  if (opts.platform) where.push(eq(offers.platform, opts.platform));
+  if (opts.maxPrice) where.push(sql`${offers.price} <= ${opts.maxPrice * 100}`);
+  if (opts.niche) where.push(sql`(${opts.niche} = any(${influencerProfiles.niches}) or ${opts.niche} = any(${offers.tags}))`);
+  if (opts.q) where.push(sql`(${offers.title} ilike ${"%" + opts.q + "%"} or ${offers.description} ilike ${"%" + opts.q + "%"} or ${users.name} ilike ${"%" + opts.q + "%"})`);
+  const rows = await db.select({ o: offers, p: influencerProfiles, u: users })
+    .from(offers).innerJoin(influencerProfiles, eq(influencerProfiles.id, offers.influencerId))
+    .innerJoin(users, eq(users.id, influencerProfiles.userId))
+    .where(and(...where)).limit(300);
+  const boosted = await activeBoosts("PERFIL");
+  const list = rows.map(({ o, p, u }) => ({
+    ...o, userId: u.id, name: u.name, avatarUrl: u.avatarUrl, coverUrl: u.coverUrl, city: u.city, state: u.state,
+    handle: p.handle, tier: p.tier, rating: p.rating, reviewsCount: p.reviewsCount, boosted: boosted.has(u.id),
+  }));
+  const sorters: Record<string, (a: typeof list[0], b: typeof list[0]) => number> = {
+    relevancia: (a, b) => Number(b.boosted) - Number(a.boosted) || b.rating * Math.min(1, b.reviewsCount / 3) - a.rating * Math.min(1, a.reviewsCount / 3) || +b.createdAt - +a.createdAt,
+    preco: (a, b) => a.price - b.price,
+    recentes: (a, b) => +b.createdAt - +a.createdAt,
+    nota: (a, b) => b.rating - a.rating,
+  };
+  const sorted = list.sort(sorters[opts.sort ?? "relevancia"] ?? sorters.relevancia);
+  // vitrine variada: no máximo N serviços por influenciador (como várias lojas num carrossel do iFood)
+  const perUser = opts.perUser;
+  const seen = new Map<string, number>();
+  const varied = perUser ? sorted.filter((x) => { const n = (seen.get(x.userId) ?? 0) + 1; seen.set(x.userId, n); return n <= perUser; }) : sorted;
+  return varied.slice(0, opts.limit ?? 300);
+}
+export type ServiceItem = Awaited<ReturnType<typeof listServices>>[number];
+
+/** Seguidores por rede de vários usuários de uma vez */
+export async function networksOf(userIds: string[]) {
+  if (!userIds.length) return new Map<string, { platform: string; followers: number }[]>();
+  const rows = await db.select().from(socialAccounts).where(inArray(socialAccounts.userId, userIds));
+  const m = new Map<string, { platform: string; followers: number }[]>();
+  for (const r of rows) m.set(r.userId, [...(m.get(r.userId) ?? []), { platform: r.platform, followers: r.followers }].sort((a, b) => b.followers - a.followers));
+  return m;
+}
+
+/** Quantas parcerias concluídas cada usuário tem (selo "Mais contratado") */
+export async function completedCounts(userIds: string[], side: "influencer" | "brand") {
+  if (!userIds.length) return new Map<string, number>();
+  const col = side === "influencer" ? deals.influencerId : deals.brandId;
+  const rows = await db.select({ id: col, n: sql<number>`count(*)::int` }).from(deals)
+    .where(and(inArray(col, userIds), eq(deals.status, "CONCLUIDA"))).groupBy(col);
+  return new Map(rows.map((r) => [r.id, r.n]));
+}
+
+/** Marcas visíveis, com quantas campanhas abertas têm */
+export async function listBrands(viewerTier: Tier | null, opts: { limit?: number; q?: string; segment?: string } = {}) {
+  const where = [];
+  if (viewerTier) where.push(inArray(brandProfiles.tier, visibleTiers(viewerTier)));
+  if (opts.segment) where.push(eq(brandProfiles.segment, opts.segment));
+  if (opts.q) where.push(sql`(${brandProfiles.companyName} ilike ${"%" + opts.q + "%"} or ${brandProfiles.description} ilike ${"%" + opts.q + "%"})`);
+  const rows = await db.select({
+    b: brandProfiles, u: users,
+    open: sql<number>`(select count(*)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
+    topBudget: sql<number>`(select coalesce(max(${campaigns.budget}),0)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
+  }).from(brandProfiles).innerJoin(users, eq(users.id, brandProfiles.userId))
+    .where(where.length ? and(...where) : undefined).orderBy(desc(brandProfiles.rating)).limit(opts.limit ?? 200);
+  const boosted = await activeBoosts("PERFIL");
+  return rows.map(({ b, u, open, topBudget }) => ({
+    ...b, userId: u.id, avatarUrl: u.avatarUrl, coverUrl: u.coverUrl, city: u.city, state: u.state, openCampaigns: open, topBudget,
+    boosted: boosted.has(u.id), boostId: boosted.get(u.id) ?? null,
+  })).sort((a, b) => Number(b.boosted) - Number(a.boosted) || b.openCampaigns - a.openCampaigns);
+}
+export type BrandItem = Awaited<ReturnType<typeof listBrands>>[number];
+
+/** Campanhas abertas como "banners" da vitrine */
+export async function listCampaignBanners(viewerTier: Tier | null, limit = 10) {
+  const where = [eq(campaigns.open, true)];
+  if (viewerTier) where.push(inArray(campaigns.tier, visibleTiers(viewerTier)));
+  const rows = await db.select({ c: campaigns, b: brandProfiles, u: users }).from(campaigns)
+    .innerJoin(brandProfiles, eq(brandProfiles.id, campaigns.brandId)).innerJoin(users, eq(users.id, brandProfiles.userId))
+    .where(and(...where)).orderBy(desc(campaigns.createdAt)).limit(60);
+  const boosted = await activeBoosts("CAMPANHA");
+  return rows.map(({ c, b, u }) => ({ ...c, company: b.companyName, brandUserId: u.id, brandAvatar: u.avatarUrl, boostId: boosted.get(c.id) ?? null }))
+    .sort((a, b) => Number(!!b.boostId) - Number(!!a.boostId)).slice(0, limit);
+}
+export type CampaignItem = Awaited<ReturnType<typeof listCampaignBanners>>[number];
+
+
+/** Conta uma "aparição" para cada item em destaque exibido na vitrine */
+export async function trackShown(items: { boostId?: string | null }[]) {
+  await recordImpressions(items.map((x) => x.boostId).filter(Boolean) as string[]);
+}

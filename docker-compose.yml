@@ -1,0 +1,38 @@
+# Sobe tudo com um comando:  docker compose up -d --build
+# Depois abra http://localhost:3000
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: influ
+      POSTGRES_PASSWORD: influ
+      POSTGRES_DB: influ
+    ports:
+      - "5432:5432"        # permite rodar o app fora do Docker (npm run dev)
+    volumes:
+      - influ_data:/var/lib/postgresql/data   # os dados sobrevivem ao desligar
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U influ"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://influ:influ@db:5432/influ
+      AUTH_SECRET: ${AUTH_SECRET:-troque-este-segredo-por-um-texto-longo}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GROQ_FAST_MODEL: ${GROQ_FAST_MODEL:-llama-3.1-8b-instant}
+      PLATFORM_FEE_PERCENT: ${PLATFORM_FEE_PERCENT:-10}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+
+volumes:
+  influ_data:

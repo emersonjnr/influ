@@ -1,0 +1,196 @@
+# Colocando o Influ no ar (Vercel + Neon)
+
+No fim deste guia você terá um link como `https://influ-seunome.vercel.app`, com HTTPS e banco de dados na nuvem, para abrir no celular na frente do investidor. Custo: **R$ 0** nos planos grátis.
+
+Tempo estimado: 40 minutos na primeira vez.
+
+```
+ Seu PC ──(GitHub Desktop)──► GitHub ──(deploy automático)──► Vercel (site + API, São Paulo)
+                                                                  │
+                                                                  ├──► Neon (PostgreSQL, São Paulo)
+                                                                  ├──► Groq (IA)
+                                                                  └──► Cloudflare R2 (fotos, opcional)
+```
+
+**O que cada peça faz (vale saber explicar para o investidor):**
+
+| Peça | Papel | Por que ela |
+|---|---|---|
+| **GitHub** | Guarda o código e o histórico de versões | É a fonte da verdade. Cada mudança enviada vira um deploy novo. |
+| **Vercel** | Roda o Next.js: as páginas e as server actions | Foi criada pela mesma empresa do Next.js. Tem HTTPS, região São Paulo (`gru1`) e deploy a cada `push`. |
+| **Neon** | Banco PostgreSQL "serverless" | Tem plano grátis, região São Paulo e "dorme" quando ninguém usa. É o mesmo Postgres do Docker, então nada no código muda. |
+| **Groq** | A IA (busca em português, briefing, contrato) | Você já tem a chave. Sem ela, o app usa regras simples. |
+| **Cloudflare R2** | Guarda as fotos enviadas | Opcional. Sem ele, as fotos ficam no próprio banco, o que funciona, mas enche o plano grátis do Neon mais rápido. |
+
+---
+
+## 0. O que já foi preparado no código
+
+Você não precisa mexer em nada disto, mas é bom saber o que existe:
+
+- **Migrações versionadas** (`drizzle/*.sql`). A cada deploy, a Vercel roda `drizzle-kit migrate` antes do build (script `vercel-build`). O banco é atualizado sozinho e nada é apagado.
+- **`/api/health`** responde se o site e o banco estão vivos. Serve para monitorar.
+- **`/api/cron/liberacoes`**: uma vez por dia, a Vercel chama essa rota, que libera os pagamentos de entregas que a marca não aprovou em 3 dias. Ela é protegida por `CRON_SECRET`.
+- **`/api/admin/seed?token=...`** carrega a demonstração pelo navegador. Se o banco já tiver dados, ela não faz nada.
+- **Segurança:**
+  - o app se recusa a subir em produção sem um `AUTH_SECRET` forte;
+  - o cookie de login fica "Secure" automaticamente em HTTPS;
+  - depois de 5 senhas erradas, o login bloqueia por 15 minutos;
+  - os cabeçalhos de segurança (HSTS, anti-iframe etc.) já estão ligados;
+  - o seed se recusa a apagar um banco de produção.
+- **`DEMO_MODE=1`** mostra a faixa "Ambiente de demonstração" e pede ao Google para não indexar o site.
+
+---
+
+## 1. Criar as contas (todas grátis)
+
+1. **GitHub**: https://github.com/signup
+2. **GitHub Desktop**: https://desktop.github.com. É um programa para enviar o código sem usar terminal.
+3. **Vercel**: https://vercel.com/signup. Clique em **Continue with GitHub**, porque isso já liga as duas contas.
+4. **Neon**: https://console.neon.tech/signup. Também dá para entrar com o GitHub.
+5. (opcional) **Cloudflare**: https://dash.cloudflare.com/sign-up, para o R2.
+
+---
+
+## 2. Enviar o código para o GitHub
+
+1. Abra o **GitHub Desktop** → *File → Add local repository* → escolha a pasta `influ`.
+2. Ele vai dizer que a pasta não é um repositório. Clique em **create a repository**, depois em **Create repository**.
+3. Confira a lista de arquivos à esquerda. **O `.env` NÃO pode aparecer.** Ele está no `.gitignore` porque tem suas chaves. Se aparecer, pare e me avise.
+4. Escreva um resumo como "Primeira versão do Influ" e clique em **Commit to main**.
+5. Clique em **Publish repository**. **Deixe marcado "Keep this code private".**
+
+> 💡 **Conceito:** *commit* é uma "foto" do código naquele momento. *Push/Publish* envia essas fotos para o GitHub. Daqui em diante, cada mudança vira um commit e um *Push origin*, e a Vercel publica sozinha em cerca de 1 minuto.
+
+---
+
+## 3. Criar o banco no Neon
+
+1. No painel do Neon, clique em **New Project**.
+   - Name: `influ`
+   - Postgres version: a padrão (16 ou mais nova)
+   - **Region: AWS South America East 1 (São Paulo)**. Isso é importante: com o site e o banco na mesma cidade, cada página carrega mais rápido.
+2. Depois de criar, clique em **Connect** (ou *Connection string*).
+3. Copie **duas** strings e guarde num bloco de notas:
+   - com **Connection pooling ligado** (o host tem `-pooler`): esta será a `DATABASE_URL`;
+   - com **Connection pooling desligado**: esta será a `DATABASE_URL_UNPOOLED`, usada só nas migrações.
+
+   As duas terminam com `?sslmode=require`. Mantenha isso.
+
+> 💡 **Por que duas?** Na Vercel cada acesso abre uma "mini função" que pode precisar do banco. O *pooler* do Neon divide poucas conexões reais entre muitas funções, para que o banco não seja afogado. Já as migrações (que criam tabelas) preferem uma conexão direta e exclusiva.
+
+---
+
+## 4. Gerar os segredos
+
+Você precisa de três textos aleatórios. A forma mais fácil é abrir https://generate-secret.vercel.app/48 e recarregar a página três vezes, copiando cada resultado:
+
+| Variável | Para que serve |
+|---|---|
+| `AUTH_SECRET` | Assina o cookie de login. Se vazar, alguém poderia se passar por outro usuário. |
+| `CRON_SECRET` | Só a Vercel pode chamar a liberação automática de pagamentos. |
+| `SEED_TOKEN` | Só você pode carregar ou recarregar a demonstração. |
+
+---
+
+## 5. Publicar na Vercel
+
+1. Na Vercel, clique em **Add New… → Project** → escolha o repositório `influ` → **Import**.
+2. Framework: **Next.js** (é detectado sozinho). Não mude Build Command nem Output: o `vercel.json` já cuida disso.
+3. Abra **Environment Variables** e cadastre:
+
+| Nome | Valor |
+|---|---|
+| `DATABASE_URL` | string do Neon **com** `-pooler` |
+| `DATABASE_URL_UNPOOLED` | string do Neon **sem** pooler |
+| `AUTH_SECRET` | segredo 1 |
+| `CRON_SECRET` | segredo 2 |
+| `SEED_TOKEN` | segredo 3 |
+| `GROQ_API_KEY` | sua chave `gsk_...` |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` |
+| `GROQ_FAST_MODEL` | `llama-3.1-8b-instant` |
+| `PLATFORM_FEE_PERCENT` | `10` |
+| `DEMO_MODE` | `1` |
+
+   Não cadastre `COOKIE_SECURE`. O app detecta o HTTPS sozinho.
+
+4. Clique em **Deploy**. No log do build, procure `migrations applied successfully!`: é o banco do Neon recebendo as tabelas.
+5. Quando terminar, a Vercel mostra o link do site.
+
+---
+
+## 6. Carregar a demonstração
+
+Abra no navegador, trocando pelos seus dados:
+
+```
+https://SEU-SITE.vercel.app/api/admin/seed?token=SEU_SEED_TOKEN
+```
+
+A resposta deve ser `✔ 21 influenciadores, 11 marcas, 12 campanhas...`. Pronto: entre com `marca@influ.app` / `influ123`.
+
+- Se abrir de novo, a resposta é `seed ignorado`, porque o banco já tem dados (isso é proteção, não erro).
+- Para **zerar a demo** depois de uma apresentação, acrescente `&reset=1` no fim do link. Isso só funciona com `DEMO_MODE=1`, para nunca apagar dados reais.
+
+---
+
+## 7. Conferir se está tudo certo
+
+- [ ] `https://SEU-SITE/api/health` mostra `{"ok":true,"banco":"ok"}`.
+- [ ] O login funciona, a vitrine aparece com fotos e o chat envia mensagens.
+- [ ] Em Vercel → *Settings → Cron Jobs* aparece `/api/cron/liberacoes`, uma vez por dia.
+- [ ] A busca em português ("influenciadora fitness em Joinville até 500") funciona, o que confirma que a IA está ligada.
+- [ ] O site abre no celular e pode ser adicionado à tela inicial (PWA).
+
+---
+
+## 8. (Opcional) Fotos no Cloudflare R2
+
+Faça isto quando pessoas reais começarem a enviar fotos. A demonstração funciona sem R2.
+
+1. Cloudflare → **R2 Object Storage** → ative o plano grátis (ele pede um cartão, mas não cobra dentro do limite grátis).
+2. **Create bucket** → nome `influ-uploads`.
+3. Dentro do bucket: **Settings → Public access → R2.dev subdomain → Allow**. Copie a URL `https://pub-xxxx.r2.dev`.
+4. Volte para R2 → **Manage API tokens → Create API token** → permissão **Object Read & Write**, só para esse bucket. Copie o *Access Key ID* e o *Secret Access Key*. Eles aparecem uma vez só.
+5. Na Vercel, cadastre `R2_ACCOUNT_ID` (aparece na página do R2), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=influ-uploads` e `R2_PUBLIC_URL=https://pub-xxxx.r2.dev`.
+6. Vercel → *Deployments* → **Redeploy**. As novas fotos vão para o R2; as antigas continuam no banco e seguem funcionando.
+
+---
+
+## 9. Seu dia a dia depois disso
+
+| Quero... | Faço... |
+|---|---|
+| Publicar uma mudança | Edito → GitHub Desktop → *Commit* → *Push origin*. A Vercel publica sozinha. |
+| Mudar uma tabela do banco | Altero `src/db/schema.ts` → `npm run db:generate` → faço commit da nova pasta em `drizzle/`. O deploy aplica a mudança. |
+| Ver erros do site | Vercel → projeto → **Logs** |
+| Testar algo sem afetar o site oficial | Crio uma *branch* no GitHub Desktop e dou push. A Vercel cria um **link de prévia** só para ela. |
+| Domínio próprio (`influ.com.br`) | Registro em https://registro.br (cerca de R$ 40/ano) → Vercel → *Settings → Domains*. |
+
+---
+
+## 10. Limites e custos (para responder ao investidor)
+
+| Serviço | Grátis até | Quando pagar |
+|---|---|---|
+| Vercel Hobby | Uso pessoal/demonstração | **Ao virar negócio (cobrar clientes), os termos exigem o plano Pro** (cerca de US$ 20/mês por pessoa). |
+| Neon Free | ~0,5 GB por projeto | Quando o banco crescer ou você quiser backups mais longos (planos pagos a partir de ~US$ 5–19/mês). |
+| Groq | Cota grátis com limite por minuto | Com muitos usuários simultâneos, plano pago por uso (centavos por milhão de tokens). |
+| Cloudflare R2 | 10 GB guardados por mês | Acima disso, cerca de US$ 0,015 por GB. |
+
+> Confira os preços atuais nos sites de cada serviço antes de colocar no pitch. Eles mudam.
+
+**Frase pronta para o investidor:** "O MVP roda em infraestrutura serverless em São Paulo, com custo próximo de zero até as primeiras centenas de usuários. Ao entrar em operação comercial, o custo fixo é de cerca de US$ 50/mês, e o próximo passo é trocar o pagamento simulado por um provedor com split (Asaas, Mercado Pago ou Stripe Connect)."
+
+---
+
+## Problemas comuns
+
+| Sintoma | Causa provável e solução |
+|---|---|
+| Build falha em `drizzle-kit migrate` | `DATABASE_URL` errada ou sem `?sslmode=require`. Confira as variáveis e faça *Redeploy*. |
+| Erro 500 em toda página, com "AUTH_SECRET" no log | O segredo está faltando, é curto ou ainda é o texto de exemplo. Gere outro (passo 4). |
+| Login "funciona", mas volta para a tela de login | Você está acessando por `http://`. Use o link `https://` da Vercel. |
+| `/api/admin/seed` responde 401 | O token na URL não bate com `SEED_TOKEN`, ou o token tem menos de 16 caracteres. |
+| Primeira página demora uns 2 segundos | O Neon "acorda" depois de alguns minutos parado. É normal no plano grátis. Abra o site 1 minuto antes da reunião. |
+| Upload de foto falha | O limite é de 3 MB por imagem (o app já reduz a foto antes de enviar). Com R2 ligado, confira as 5 variáveis `R2_*`. |
