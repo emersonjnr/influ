@@ -337,7 +337,7 @@ Cada gráfico tem a dica ao passar o mouse e um "Ver em tabela". O mês atual ap
 ## 5.15 Termos, Privacidade e LGPD
 
 - **/termos** e **/privacidade**: páginas públicas com um resumo em linguagem simples no topo e o texto completo embaixo.
-  Os dados da empresa vêm de variáveis `LEGAL_*` (veja DEPLOY.md 8.3); enquanto não houver CNPJ, aparece **[A PREENCHER]**.
+  Os dados da empresa vêm de variáveis `LEGAL_*` (veja DEPLOY.md 8.3); hoje já vêm preenchidos com a Rico de Seguidores Agências de Publicidade Ltda (CNPJ 66.720.677/0001-02) direto em `src/lib/legal.ts`.
 - **Cadastro** só passa com a caixa "Tenho 18 anos ou mais e aceito…" marcada (conferido também no servidor). Guardamos versão e data do aceite.
 - **Versão nova dos Termos** (`TERMS_VERSION` em `src/lib/legal.ts`): quem entrar depois disso passa uma vez por **/aceitar-termos**.
 - **Privacidade e dados** (menu da foto → Privacidade e dados, rota `/conta`): baixar todos os seus dados em JSON e **excluir a conta**
@@ -358,6 +358,31 @@ Formulários que dão erro **não apagam mais** o que a pessoa digitou.
   e, se `SENTRY_DSN` estiver configurado, também vai para o Sentry com alerta por e-mail. O usuário vê uma tela amigável, não uma página quebrada.
 - **Testes**: 10 roteiros de ponta a ponta em `tests/e2e/` (Playwright) rodam a cada push no GitHub Actions. Local: `npm run test:e2e`.
 - **Backup**: histórico recente do Neon (restore) + backup semanal criptografado pelo GitHub Actions (liga com 2 segredos, DEPLOY.md 8.6).
+
+## 5.18 Imagens ilustrativas na demo
+
+Todo perfil fictício sem foto ganha **avatar ilustrado** (influenciadores), **logo** (marcas e agências) e **capa** com o tema do nicho.
+São geradas na hora pela rota `/api/img/...` (código em `src/lib/illustrations.ts`), sem depender de site de fotos.
+Não usamos fotos de pessoas reais em perfis inventados (seria usar o rosto de alguém sem autorização).
+Só contas da demo (e-mails `...influ.app`) recebem ilustração; quem se cadastra de verdade usa a própria foto.
+No site já publicado, sem apagar nada: `/api/admin/seed?token=SEU_SEED_TOKEN&ilustrar=1`.
+
+## 5.19 Pagamentos reais (Asaas)
+
+Ligado quando existe `ASAAS_API_KEY` (passo a passo no DEPLOY.md 8.7). Sem ela, tudo continua simulado como antes.
+
+- **Depósito da parceria**: se o saldo da marca não cobre, a tela pede CPF/CNPJ e gera uma cobrança (Pix com QR Code e copia e cola, ou boleto/cartão pelo link do Asaas). Quando o pagamento cai, o valor entra no saldo e o **depósito retido é feito sozinho**.
+- **Recarga** da carteira pelo mesmo caminho.
+- **Saque via Pix** para a chave cadastrada (CPF, CNPJ, e-mail, celular ou aleatória, validada antes). O valor sai do saldo na hora; se o banco recusar, volta sozinho.
+- **Avisos do Asaas** em `/api/webhooks/asaas` (com token e à prova de aviso repetido) e **validação de saque** em `/api/webhooks/asaas/saque`.
+- Se o aviso não chegar, a tela confere direto no Asaas a cada poucos segundos.
+- Testado com um **Asaas falso** (`tests/e2e/fake_asaas.mjs`), que roda junto nos testes automáticos.
+
+**Modelo do dinheiro (MVP):** a marca paga para a conta Asaas da Influ, a Influ guarda (é o "retido") e repassa por Pix no saque.
+É o jeito mais simples de começar, mas tem implicações fiscais (o valor inteiro entra na conta da empresa).
+**Próximo passo quando houver volume:** criar uma subconta Asaas para cada criador e usar **split com Conta Escrow**
+(o Asaas segura a parte do criador até a Influ liberar). Assim o dinheiro do criador nunca passa pela conta da Influ.
+Decidir com o contador.
 
 ## 6. Roteiro de demo para investidor (5 minutos)
 

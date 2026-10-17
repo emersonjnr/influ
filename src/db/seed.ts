@@ -19,7 +19,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     const r = await db.execute(sql`select count(*)::int as n from users`);
     if ((r.rows[0] as { n: number }).n > 0) return { skipped: true, message: "Banco já tem dados, seed ignorado." };
   }
-  await db.execute(sql`TRUNCATE coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
+  await db.execute(sql`TRUNCATE provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
 
   const pass = await bcrypt.hash("influ123", 10);
   const days = (n: number) => new Date(Date.now() + n * 86400_000);
@@ -441,6 +441,9 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     { userId: ze.id, kind: "CONTA", title: "Bem-vindo à Influ! 🎉", body: "Encontre influenciadores do seu nível na vitrine.", link: "/explorar", createdAt: ago(60 * 24 * 5), readAt: ago(60 * 24 * 5) },
   ]);
 
+  // ---------------- imagens ilustrativas: todo perfil da demo sem foto ganha avatar/logo e capa ----------------
+  await illustrateDemo();
+
   // contas da demo já aceitaram os Termos (a versão atual)
   const { TERMS_VERSION } = await import("../lib/legal");
   await db.execute(sql`update users set terms_version = ${TERMS_VERSION}, terms_accepted_at = created_at`);
@@ -452,3 +455,26 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
   };
 }
 
+/** Perfis fictícios sem foto recebem ilustrações (veja src/lib/illustrations.ts). Fotos que já existem não mudam. */
+export async function illustrateDemo() {
+  const { db, users } = await import("./index");
+  const { guessGender } = await import("../lib/illustrations");
+  const rows = await db.execute(sql`
+    select u.id, u.name, u.role, u.avatar_url, u.cover_url, p.niches[1] as niche, b.segment, b.company_name, a.agency_name
+    from users u
+    left join influencer_profiles p on p.user_id = u.id
+    left join brand_profiles b on b.user_id = u.id
+    left join agency_profiles a on a.user_id = u.id
+    where u.role <> 'ADMIN' and u.deleted_at is null and u.email like '%influ.app' -- só contas da demo, nunca usuários reais
+      and (u.avatar_url is null or u.cover_url is null)`);
+  const enc = encodeURIComponent;
+  for (const r of rows.rows as { id: string; name: string; role: string; avatar_url: string | null; cover_url: string | null; niche: string | null; segment: string | null; company_name: string | null; agency_name: string | null }[]) {
+    const theme = r.niche ?? r.segment ?? "lifestyle";
+    const avatar = r.avatar_url ?? (r.role === "INFLUENCER"
+      ? `/api/img/avatar/${r.id}?g=${guessGender(r.name)}`
+      : `/api/img/logo/${r.id}?n=${enc(r.company_name ?? r.agency_name ?? r.name)}&s=${enc(theme)}`);
+    const cover = r.cover_url ?? `/api/img/cover/${r.id}?s=${enc(theme)}`;
+    await db.update(users).set({ avatarUrl: avatar, coverUrl: cover }).where(eq(users.id, r.id));
+  }
+  return rows.rows.length;
+}

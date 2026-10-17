@@ -28,6 +28,7 @@ import * as AG from "@/lib/agency";
 import { newInviteCode } from "@/lib/agency";
 import { TERMS_VERSION } from "@/lib/legal";
 import { deleteAccount } from "@/lib/account";
+import * as PAY from "@/lib/payments";
 
 export type ActionState = { error?: string; ok?: string; data?: Record<string, unknown> } | undefined;
 
@@ -865,5 +866,55 @@ export async function deleteAccountAction(_: ActionState, fd: FormData): Promise
     await deleteAccount(me.id);
     await destroySession();
     redirect("/?conta=excluida");
+  });
+}
+
+// ======================= PAGAMENTOS REAIS (Asaas) =======================
+export async function saveTaxIdAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await PAY.saveTaxId(me, str(fd, "taxId"));
+    revalidatePath("/carteira"); const deal = str(fd, "dealId"); if (deal) revalidatePath(`/parcerias/${deal}`);
+    return { ok: "Documento salvo." };
+  });
+}
+export async function savePixKeyAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await PAY.savePixKey(me, str(fd, "pixKeyType"), str(fd, "pixKey"));
+    revalidatePath("/carteira");
+    return { ok: "Chave Pix salva." };
+  });
+}
+/** Gera a cobrança (Pix/boleto/cartão) do depósito de uma parceria */
+export async function chargeDealAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const dealId = str(fd, "dealId");
+    await PAY.startCharge(me, { kind: "DEPOSITO", dealId });
+    revalidatePath(`/parcerias/${dealId}`);
+  });
+}
+export async function chargeTopUpAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await PAY.startCharge(me, { kind: "RECARGA", value: toCents(fd.get("amount")) });
+    revalidatePath("/carteira");
+  });
+}
+export async function cancelChargeAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await PAY.cancelCharge(me, str(fd, "paymentId"));
+    revalidatePath("/carteira"); const deal = str(fd, "dealId"); if (deal) revalidatePath(`/parcerias/${deal}`);
+    return { ok: "Cobrança cancelada." };
+  });
+}
+export async function payoutAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await PAY.requestPayout(me, toCents(fd.get("amount")));
+    revalidatePath("/carteira");
+    return { ok: "Saque pedido! Avisamos assim que cair na sua conta." };
   });
 }

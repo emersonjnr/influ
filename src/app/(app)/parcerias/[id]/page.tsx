@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { paymentsLive, syncPending, pendingCharges, dealTotal } from "@/lib/payments";
+import { asaasSandbox } from "@/lib/asaas";
+import { ChargeCard, TaxIdForm } from "@/components/payment-ui";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db, messages } from "@/db";
@@ -123,6 +126,25 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   );
 }
 
+/** Pagamento real (Asaas): pede CPF/CNPJ, gera a cobrança e mostra o QR Code até cair */
+async function DealCharge({ d, me }: { d: FullDeal; me: CurrentUser }) {
+  await syncPending(me.id, d.id);
+  const [open] = await pendingCharges(me.id, d.id);
+  const total = dealTotal(d);
+  return (
+    <div className="mt-3 flex flex-col gap-3">
+      {me.balance > 0 && <p className="text-xs text-mute">Seu saldo ({brl(me.balance)}) não cobre o total. Pague {brl(total)} e o depósito é feito sozinho.</p>}
+      {!me.taxId ? <TaxIdForm current={null} dealId={d.id} />
+        : open ? <ChargeCard c={open} sandbox={asaasSandbox()} />
+        : (
+          <ActionForm action={A.chargeDealAction} hidden={{ dealId: d.id }}>
+            <SubmitButton className="btn btn-money w-full" pending="Gerando cobrança…">Pagar {brl(total)} com Pix, boleto ou cartão</SubmitButton>
+          </ActionForm>
+        )}
+    </div>
+  );
+}
+
 function Box({ title, children, tone = "panel" }: { title: string; children: React.ReactNode; tone?: "panel" | "money" | "warn" }) {
   const cls = tone === "money" ? "rounded-[20px] bg-jade-soft border border-jade/25" : tone === "warn" ? "rounded-[20px] bg-alert-soft border border-alert/20" : "panel";
   return <section className={`${cls} p-5`}><h2 className="display mb-2 text-lg font-bold">{title}</h2>{children}</section>;
@@ -173,11 +195,11 @@ function NextStep({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand:
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 text-sm">
             {d.amount > 0 && <><dt className="text-mute">Depósito retido</dt><dd>{brl(d.amount)}</dd></>}
             {d.paymentType !== "DINHEIRO" && <><dt className="text-mute">Taxa sobre a permuta</dt><dd>{brl(barterFee(d.barterValue))}</dd></>}
-            <dt className="font-bold">Sai do seu saldo agora</dt><dd className="font-bold">{brl(d.amount + (d.paymentType !== "DINHEIRO" ? barterFee(d.barterValue) : 0))}</dd>
+            <dt className="font-bold">{paymentsLive() && me.balance < dealTotal(d) ? "Total a pagar" : "Sai do seu saldo agora"}</dt><dd className="font-bold">{brl(d.amount + (d.paymentType !== "DINHEIRO" ? barterFee(d.barterValue) : 0))}</dd>
           </dl>
           <p className="mt-2 text-sm">Seu saldo: <b>{brl(me.balance)}</b></p>
           {me.balance < d.amount + (d.paymentType !== "DINHEIRO" ? barterFee(d.barterValue) : 0)
-            ? <Link href="/carteira" className="btn btn-money mt-3 w-full">Adicionar saldo via Pix</Link>
+            ? (paymentsLive() ? <DealCharge d={d} me={me} /> : <Link href="/carteira" className="btn btn-money mt-3 w-full">Adicionar saldo via Pix</Link>)
             : <ActionForm action={A.payEscrowAction} hidden={h} className="mt-3"><SubmitButton className="btn btn-money w-full" pending="Processando…">{d.paymentType === "PERMUTA" ? "Confirmar permuta" : `Depositar ${brl(d.amount)}`}</SubmitButton></ActionForm>}
           <Cancel d={d} />
         </Box>

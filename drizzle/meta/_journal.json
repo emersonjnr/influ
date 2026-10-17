@@ -50,6 +50,13 @@
       "when": 1792214452978,
       "tag": "0006_lgpd_onboarding_erros",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792263487190,
+      "tag": "0007_pagamentos_asaas",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@ import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
   db, users, influencerProfiles, brandProfiles, agencyProfiles, offers, socialAccounts, posts, postLikes, postComments, follows, favorites,
   campaigns, deals, messages, transactions, reviews, portfolioItems, boosts, notifications, emailOutbox, passwordResets, agencyMembers,
-  coupons, collabs, media,
+  coupons, collabs, media, payments, payouts,
 } from "@/db";
 import { DealError } from "./deals";
 
@@ -18,7 +18,7 @@ export async function exportMyData(userId: string) {
   if (!u) throw new DealError("Conta não encontrada.");
   const { passwordHash: _omit, ...account } = u;
   const mine = or(eq(deals.brandId, userId), eq(deals.influencerId, userId));
-  const [myOffers, nets, myPosts, myCampaigns, myDeals, myMessages, myTx, given, received, portfolio, myBoosts, notices, links, myCoupons, myCollabs] = await Promise.all([
+  const [myOffers, nets, myPosts, myCampaigns, myDeals, myMessages, myTx, given, received, portfolio, myBoosts, notices, links, myCoupons, myCollabs, myPayments, myPayouts] = await Promise.all([
     u.influencer ? db.select().from(offers).where(eq(offers.influencerId, u.influencer.id)) : [],
     db.select().from(socialAccounts).where(eq(socialAccounts.userId, userId)),
     db.select().from(posts).where(eq(posts.authorId, userId)),
@@ -34,13 +34,15 @@ export async function exportMyData(userId: string) {
     db.select().from(agencyMembers).where(or(eq(agencyMembers.agencyId, userId), eq(agencyMembers.influencerId, userId))),
     db.select().from(coupons).where(or(eq(coupons.influencerId, userId), eq(coupons.brandId, userId))),
     db.select().from(collabs).where(eq(collabs.brandId, userId)),
+    db.select({ id: payments.id, tipo: payments.kind, status: payments.status, valor: payments.value, criado: payments.createdAt, pago: payments.paidAt }).from(payments).where(eq(payments.userId, userId)),
+    db.select({ id: payouts.id, status: payouts.status, valor: payouts.value, chave: payouts.pixKey, criado: payouts.createdAt }).from(payouts).where(eq(payouts.userId, userId)),
   ]);
   return {
     gerado_em: new Date().toISOString(),
     aviso: "Cópia dos seus dados pessoais na Influ (LGPD, art. 18). Valores em dinheiro estão em centavos.",
     conta: account, servicos: myOffers, redes: nets, publicacoes: myPosts, campanhas: myCampaigns, parcerias: myDeals,
     mensagens_enviadas: myMessages, transacoes: myTx, avaliacoes_feitas: given, avaliacoes_recebidas: received,
-    portfolio, destaques: myBoosts, avisos: notices, vinculos_agencia: links, cupons: myCoupons, collabs: myCollabs,
+    portfolio, destaques: myBoosts, avisos: notices, vinculos_agencia: links, cupons: myCoupons, collabs: myCollabs, cobrancas: myPayments, saques: myPayouts,
   };
 }
 
@@ -53,6 +55,8 @@ export async function deletionBlockers(userId: string) {
     .where(and(or(eq(deals.brandId, userId), eq(deals.influencerId, userId)), inArray(deals.status, [...ACTIVE])));
   if (act.n) out.push(`Você tem ${act.n} parceria${act.n > 1 ? "s" : ""} em andamento. Conclua ou cancele antes de excluir.`);
   if (u.balance > 0) out.push("Você ainda tem saldo na carteira. Faça o saque antes de excluir.");
+  const [pend] = await db.select({ n: sql<number>`count(*)::int` }).from(payouts).where(and(eq(payouts.userId, userId), eq(payouts.status, "PROCESSANDO")));
+  if (pend.n) out.push("Você tem um saque em processamento. Espere ele cair antes de excluir.");
   if (u.role === "ADMIN") out.push("Contas de administrador não podem ser excluídas por aqui.");
   return out;
 }
@@ -91,7 +95,7 @@ export async function deleteAccount(userId: string) {
     // conta: anônima e sem login possível
     await tx.update(users).set({
       email: `excluido-${userId}@excluido.influ`, passwordHash: "!", name: "Conta excluída", avatarUrl: null, coverUrl: null,
-      phone: null, whatsappOptIn: false, referralCode: null, deletedAt: new Date(),
+      phone: null, whatsappOptIn: false, referralCode: null, pixKey: null, pixKeyType: null, deletedAt: new Date(),
     }).where(eq(users.id, userId));
   });
 }

@@ -83,6 +83,54 @@ export const users = pgTable("users", {
   onboardingDismissedAt: timestamp("onboarding_dismissed_at", { withTimezone: true }),
   // conta excluída a pedido (dados pessoais apagados; parcerias antigas ficam por obrigação legal/fiscal)
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  // pagamentos reais (Asaas): CPF/CNPJ de quem paga, chave Pix de quem recebe
+  taxId: text("tax_id"),                 // só números
+  pixKey: text("pix_key"),
+  pixKeyType: text("pix_key_type"),      // CPF | CNPJ | EMAIL | PHONE | EVP
+  asaasCustomerId: text("asaas_customer_id"),
+  createdAt: createdAt(),
+});
+
+// Cobranças reais (Pix, boleto, cartão) feitas pelo Asaas. Quando o pagamento cai,
+// o valor entra no saldo da pessoa e, se for de uma parceria, o depósito é feito sozinho.
+export const payments = pgTable("payments", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => users.id),
+  dealId: text("deal_id").references(() => deals.id),
+  kind: text("kind").notNull(),             // DEPOSITO (de uma parceria) | RECARGA (carteira)
+  provider: text("provider").default("ASAAS").notNull(),
+  providerId: text("provider_id").notNull().unique(),
+  status: text("status").default("PENDENTE").notNull(), // PENDENTE | PAGO | VENCIDO | CANCELADO | ESTORNADO
+  value: integer("value").notNull(),        // centavos
+  invoiceUrl: text("invoice_url"),
+  pixPayload: text("pix_payload"),
+  pixImage: text("pix_image"),              // QR code em base64 (png)
+  dueDate: text("due_date"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("payments_user_idx").on(t.userId, t.createdAt), index("payments_deal_idx").on(t.dealId)]);
+
+// Saques reais via Pix (transferência do Asaas para a chave Pix da pessoa)
+export const payouts = pgTable("payouts", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => users.id),
+  value: integer("value").notNull(),
+  pixKey: text("pix_key").notNull(),
+  pixKeyType: text("pix_key_type").notNull(),
+  provider: text("provider").default("ASAAS").notNull(),
+  providerId: text("provider_id").unique(),
+  status: text("status").default("PROCESSANDO").notNull(), // PROCESSANDO | CONCLUIDO | FALHOU | CANCELADO
+  failReason: text("fail_reason"),
+  doneAt: timestamp("done_at", { withTimezone: true }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("payouts_user_idx").on(t.userId, t.createdAt)]);
+
+// Avisos (webhooks) do Asaas já processados: o mesmo aviso pode chegar 2 vezes, só tratamos 1
+export const providerEvents = pgTable("provider_events", {
+  id: text("id").primaryKey(),
+  event: text("event").notNull(),
   createdAt: createdAt(),
 });
 

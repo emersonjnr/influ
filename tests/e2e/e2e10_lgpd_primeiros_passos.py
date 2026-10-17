@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     br = pw.chromium.launch()
     # 1) páginas públicas
     v = page(br); v.goto(B+"/termos"); t = v.inner_text("main")
-    assert "Termos de Uso" in t and "Santos/SP" in t and "[A PREENCHER" in t; v.screenshot(path=O+"01-termos.png", full_page=True)
+    assert "Termos de Uso" in t and "Santos/SP" in t and "66.720.677/0001-02" in t and "[A PREENCHER" not in t; v.screenshot(path=O+"01-termos.png", full_page=True)
     v.goto(B+"/privacidade"); t = v.inner_text("main"); assert "LGPD" in t and "emerson.oliveira.junior.2001@gmail.com" in t
     v.goto(B+"/"); assert v.locator("footer >> text=Política de Privacidade").count() == 1
     print("termos e privacidade públicos ✓")

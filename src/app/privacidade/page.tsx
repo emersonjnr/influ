@@ -33,7 +33,7 @@ export default function PrivacyPage() {
         <li><b>Perfil de criador:</b> @ nas redes, nichos, redes e seguidores, engajamento, informações de público, preços, serviços, portfólio, fotos.</li>
         <li><b>Perfil de marca ou agência:</b> nome da empresa, segmento, verba mensal informada, site e redes, descrição.</li>
         <li><b>Uso da plataforma:</b> propostas, mensagens do chat das parcerias e das collabs, contratos e assinaturas (com data e hora), entregas, roteiros, resultados enviados, avaliações, publicações no feed, favoritos e seguidores.</li>
-        <li><b>Financeiro:</b> depósitos, liberações, saques, taxas, cupons e vendas registradas pelas marcas.</li>
+        <li><b>Financeiro:</b> CPF ou CNPJ de quem paga, chave Pix de quem saca, depósitos, liberações, saques, taxas, cupons e vendas registradas pelas marcas. Dados de cartão são digitados direto no Asaas e nunca passam pela Influ.</li>
         <li><b>Contato opcional:</b> telefone de WhatsApp, só se você informar e autorizar.</li>
         <li><b>Técnicos:</b> registros de erro do sistema (com a página e a conta envolvidas) e dados de acesso necessários para segurança, como tentativas de login.</li>
       </ul>
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
       <p><b>Não vendemos dados pessoais.</b> Compartilhamos apenas o necessário com:</p>
       <ul>
         <li><b>A outra parte da parceria</b> (e a agência autorizada), para que a parceria aconteça.</li>
-        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), inteligência artificial (Groq), monitoramento de erros (Sentry, quando ativo) e processadores de pagamento. Eles só podem usar os dados para prestar o serviço à Influ.</li>
+        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), inteligência artificial (Groq), monitoramento de erros (Sentry, quando ativo) e pagamentos (Asaas, que recebe nome, CPF/CNPJ e e-mail de quem paga e a chave Pix de quem saca). Eles só podem usar os dados para prestar o serviço à Influ.</li>
         <li><b>Autoridades</b>, quando houver obrigação legal ou ordem judicial.</li>
       </ul>
 

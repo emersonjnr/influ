@@ -4,13 +4,13 @@
 // peça para um(a) advogado(a) revisar.
 
 /** Mudou algo relevante nos Termos/Privacidade? Troque a data: todo mundo aceita de novo no próximo acesso. */
-export const TERMS_VERSION = "2026-10-17";
+export const TERMS_VERSION = "2026-10-17.2"; // .2: pagamentos reais pelo Asaas (CPF/CNPJ e chave Pix)
 export const TERMS_DATE = "17 de outubro de 2026";
 
 export const LEGAL = {
-  company: process.env.LEGAL_COMPANY_NAME || "[A PREENCHER: razão social]",
-  cnpj: process.env.LEGAL_CNPJ || "[A PREENCHER: CNPJ]",
-  address: process.env.LEGAL_ADDRESS || "[A PREENCHER: endereço]",
+  company: process.env.LEGAL_COMPANY_NAME || "RICO DE SEGUIDORES AGENCIAS DE PUBLICIDADE LTDA",
+  cnpj: process.env.LEGAL_CNPJ || "66.720.677/0001-02",
+  address: process.env.LEGAL_ADDRESS || "Rua Pais Leme, 215, Pinheiros, São Paulo/SP, CEP 05424-150",
   contact: process.env.LEGAL_CONTACT_EMAIL || "emerson.oliveira.junior.2001@gmail.com",
   dpo: process.env.LEGAL_DPO_NAME || "Emerson Oliveira Junior",
   forum: process.env.LEGAL_FORUM || "Santos/SP",

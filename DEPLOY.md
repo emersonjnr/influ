@@ -132,6 +132,7 @@ A resposta deve ser `✔ 153 influenciadores, 63 marcas, 3 agências...`. Pronto
 > Já tinha carregado a demo antes desta versão? Use `&reset=1` uma vez para trocar pela demo nova (com agências e 6 meses de histórico).
 
 - Se abrir de novo, a resposta é `seed ignorado`, porque o banco já tem dados (isso é proteção, não erro).
+- Para **colocar as imagens ilustrativas** nos perfis da demo sem apagar nada, use `&ilustrar=1` no lugar de `&reset=1`.
 - Para **zerar a demo** depois de uma apresentação, acrescente `&reset=1` no fim do link. Isso só funciona com `DEMO_MODE=1`, para nunca apagar dados reais.
 
 ---
@@ -196,12 +197,13 @@ Sem configurar nada, as mensagens de WhatsApp ficam em **modo simulado**: aparec
 
 ---
 
-## 8.3 (Quando abrir o CNPJ) Dados da empresa nos Termos
+## 8.3 Dados da empresa nos Termos
 
 Os Termos de Uso (`/termos`) e a Política de Privacidade (`/privacidade`) já estão no ar, com foro em Santos/SP e o seu Gmail como contato de privacidade.
-Nome da empresa, CNPJ e endereço aparecem como **[A PREENCHER]** (o painel do admin mostra um aviso amarelo enquanto isso).
+A empresa responsável já está no código (`src/lib/legal.ts`): Rico de Seguidores Agências de Publicidade Ltda, CNPJ 66.720.677/0001-02, Rua Pais Leme, 215, Pinheiros, São Paulo/SP.
+Se um dia mudar (outra empresa, outro endereço), dá para trocar sem mexer no código:
 
-Quando tiver os dados: Vercel → seu projeto → **Settings → Environment Variables** e crie (marcando Production e Preview):
+Vercel → seu projeto → **Settings → Environment Variables** e crie (marcando Production e Preview):
 
 | Variável | Exemplo |
 |---|---|
@@ -248,6 +250,50 @@ gera a demo, liga o app e testa cadastro, contrato, pagamento, agência, permuta
    - Para testar agora: **Actions → Backup do banco → Run workflow**.
    - **Mantenha o repositório privado.** Para restaurar: baixe o arquivo em Artifacts, `gpg -d influ-AAAA-MM-DD.dump.gpg > influ.dump`
      e `pg_restore --clean --no-owner -d "CONNECTION_STRING" influ.dump`.
+
+## 8.7 Pagamentos reais com o Asaas (começando pelo sandbox)
+
+Com a chave do Asaas configurada, a carteira deixa de ser simulada:
+- a marca paga o depósito da parceria (ou recarrega o saldo) com **Pix, boleto ou cartão**;
+- quando o pagamento cai, o depósito retido é feito **sozinho** e o influenciador é avisado;
+- o influenciador (e a agência) **saca por Pix** para a chave cadastrada na carteira.
+
+**1. Variáveis no Vercel** (Settings → Environment Variables, marque Production e Preview):
+
+| Variável | Valor |
+|---|---|
+| `ASAAS_API_KEY` | a chave do **sandbox** (começa com `$aact_hmlg_`) |
+| `ASAAS_ENV` | `sandbox` |
+| `ASAAS_WEBHOOK_TOKEN` | invente uma senha longa (ex.: gere em 1password ou `openssl rand -hex 24`) |
+| `ASAAS_WALLET_ID` | o Wallet ID da conta (fica guardado para o split no futuro) |
+
+Depois, **Redeploy**. A carteira passa a mostrar "processados pelo Asaas (ambiente de testes)".
+
+**2. Avisos automáticos (webhook)** — sandbox.asaas.com → menu do usuário → **Integrações → Webhooks → Adicionar**:
+- URL: `https://SEU-SITE/api/webhooks/asaas`
+- E-mail: o seu · Versão da API: v3 · **Token de autenticação**: o mesmo `ASAAS_WEBHOOK_TOKEN`
+- Tipo de envio: **sequencial** · Eventos: marque **todos de Cobranças** e **todos de Transferências**
+- Ative e salve.
+
+> Sem o webhook também funciona: a tela de pagamento confere no Asaas sozinha a cada poucos segundos. O webhook só deixa tudo instantâneo, mesmo com a tela fechada.
+
+**3. Validação de saque (recomendado, obrigatório em produção na prática)** — **Integrações → Mecanismos de segurança**:
+- URL: `https://SEU-SITE/api/webhooks/asaas/saque` · Token: o mesmo `ASAAS_WEBHOOK_TOKEN`.
+- Com isso, o Asaas pergunta à Influ antes de cada transferência e a Influ só aprova saques que ela mesma pediu.
+  Se alguém roubar a chave de API, não consegue tirar dinheiro da conta.
+
+**4. Testar no sandbox (nenhum dinheiro real):**
+1. Entre como `marca@influ.app` → Carrinho → a parceria "Sábado do café colonial" está aguardando depósito.
+2. Informe um CNPJ válido (pode ser o da empresa) → **Pagar com Pix, boleto ou cartão**.
+3. No **sandbox.asaas.com → Cobranças**, abra a cobrança e clique em **Confirmar pagamento** (ou pague com um cartão de teste pelo link).
+4. Volte à parceria: em segundos aparece "Depósito confirmado" e a Lari é avisada.
+5. Para testar saque: entre como a Lari, cadastre uma chave Pix na Carteira e saque. No sandbox, use uma das chaves Pix fictícias da documentação do Asaas ("Testando transferências").
+
+**5. Indo para produção (quando for cobrar de verdade):**
+- Troque `ASAAS_API_KEY` pela chave de **produção** (`$aact_prod_`) e `ASAAS_ENV=production`; refaça os passos 2 e 3 no painel de produção (asaas.com).
+- Cadastre uma **chave Pix** na conta Asaas (o QR Code aparece direto na tela).
+- Converse com o contador antes: neste modelo o dinheiro entra na conta da Influ e é repassado (veja README 5.19).
+- Taxas do Asaas (Pix, boleto, cartão, transferências) saem da conta da Influ.
 
 ## 9. Seu dia a dia depois disso
 
