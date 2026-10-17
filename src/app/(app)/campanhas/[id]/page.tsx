@@ -31,7 +31,11 @@ export default async function CampaignPage({ params, searchParams }: { params: P
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_21rem]">
-      <article className="panel p-5 sm:p-7">
+      <article className="panel overflow-hidden p-5 sm:p-7">
+        {c.imageUrl && (
+          <img src={c.imageUrl} alt={`Imagem da campanha ${c.title}`}
+            className="-mx-5 -mt-5 mb-5 aspect-[16/7] w-[calc(100%+2.5rem)] max-w-none object-cover sm:-mx-7 sm:-mt-7 sm:mb-6 sm:w-[calc(100%+3.5rem)]" />
+        )}
         <Link href={`/marcas/${c.brand.userId}`} className="flex items-center gap-3 hover:text-plum">
           <Avatar name={c.brand.companyName} size={42} src={c.brand.user.avatarUrl} />
           <div><p className="font-semibold">{c.brand.companyName}</p><p className="text-sm text-mute">{c.brand.segment} · {c.brand.user.city}/{c.brand.user.state}</p></div>

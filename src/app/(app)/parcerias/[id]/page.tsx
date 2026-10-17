@@ -133,7 +133,7 @@ async function DealCharge({ d, me }: { d: FullDeal; me: CurrentUser }) {
   const total = dealTotal(d);
   return (
     <div className="mt-3 flex flex-col gap-3">
-      {me.balance > 0 && <p className="text-xs text-mute">Seu saldo ({brl(me.balance)}) não cobre o total. Pague {brl(total)} e o depósito é feito sozinho.</p>}
+      {me.balance > 0 && me.balance < total && <p className="text-xs text-mute">Seu saldo ({brl(me.balance)}) não cobre o total. Pague {brl(total)} e o depósito é feito sozinho.</p>}
       {!me.taxId ? <TaxIdForm current={null} dealId={d.id} />
         : open ? <ChargeCard c={open} sandbox={asaasSandbox()} />
         : (
@@ -195,11 +195,19 @@ function NextStep({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand:
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 text-sm">
             {d.amount > 0 && <><dt className="text-mute">Depósito retido</dt><dd>{brl(d.amount)}</dd></>}
             {d.paymentType !== "DINHEIRO" && <><dt className="text-mute">Taxa sobre a permuta</dt><dd>{brl(barterFee(d.barterValue))}</dd></>}
-            <dt className="font-bold">{paymentsLive() && me.balance < dealTotal(d) ? "Total a pagar" : "Sai do seu saldo agora"}</dt><dd className="font-bold">{brl(d.amount + (d.paymentType !== "DINHEIRO" ? barterFee(d.barterValue) : 0))}</dd>
+            <dt className="font-bold">{paymentsLive() ? "Total a pagar" : "Sai do seu saldo agora"}</dt><dd className="font-bold">{brl(d.amount + (d.paymentType !== "DINHEIRO" ? barterFee(d.barterValue) : 0))}</dd>
           </dl>
           <p className="mt-2 text-sm">Seu saldo: <b>{brl(me.balance)}</b></p>
-          {me.balance < d.amount + (d.paymentType !== "DINHEIRO" ? barterFee(d.barterValue) : 0)
-            ? (paymentsLive() ? <DealCharge d={d} me={me} /> : <Link href="/carteira" className="btn btn-money mt-3 w-full">Adicionar saldo via Pix</Link>)
+          {paymentsLive() ? (
+            <>
+              {/* pagamentos reais: paga direto (Pix/boleto/cartão) ou, se tiver saldo, usa o saldo */}
+              <DealCharge d={d} me={me} />
+              {me.balance >= dealTotal(d) && (
+                <ActionForm action={A.payEscrowAction} hidden={h} className="mt-2"><SubmitButton className="btn btn-ghost w-full" pending="Processando…">Usar meu saldo ({brl(me.balance)})</SubmitButton></ActionForm>
+              )}
+            </>
+          ) : me.balance < d.amount + (d.paymentType !== "DINHEIRO" ? barterFee(d.barterValue) : 0)
+            ? <Link href="/carteira" className="btn btn-money mt-3 w-full">Adicionar saldo via Pix</Link>
             : <ActionForm action={A.payEscrowAction} hidden={h} className="mt-3"><SubmitButton className="btn btn-money w-full" pending="Processando…">{d.paymentType === "PERMUTA" ? "Confirmar permuta" : `Depositar ${brl(d.amount)}`}</SubmitButton></ActionForm>}
           <Cancel d={d} />
         </Box>
