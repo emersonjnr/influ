@@ -63,6 +63,7 @@ async function customerFor(userId: string) {
 /** Cria (ou reaproveita) a cobrança: DEPOSITO de uma parceria ou RECARGA da carteira */
 export async function startCharge(me: CurrentUser, opts: { kind: "DEPOSITO"; dealId: string } | { kind: "RECARGA"; value: number }) {
   if (!paymentsLive()) throw new DealError("Pagamentos reais ainda não estão ligados.");
+  if (me.role === "ADMIN") throw new DealError("A conta de administrador não faz pagamentos.");
   let value: number, dealId: string | null = null, description: string;
   if (opts.kind === "DEPOSITO") {
     const d = await db.query.deals.findFirst({ where: eq(deals.id, opts.dealId) });
@@ -80,12 +81,22 @@ export async function startCharge(me: CurrentUser, opts: { kind: "DEPOSITO"; dea
   const rowId = crypto.randomUUID();
   const p = await wrap(() => asaas.createPayment({ customer, value: reais(value), dueDate: today(2), description, externalReference: `influ:${rowId}` }));
   // QR Code Pix na própria tela (se a conta Asaas tiver chave Pix; senão a pessoa paga pelo link)
-  const qr = await asaas.pixQrCode(p.id).catch(() => null);
+  const qr = await fetchQr(p.id);
   const [row] = await db.insert(payments).values({
     id: rowId, userId: me.id, dealId, kind: opts.kind, providerId: p.id, value, invoiceUrl: p.invoiceUrl,
     pixPayload: qr?.payload ?? null, pixImage: qr?.encodedImage ?? null, dueDate: p.dueDate,
   }).returning();
   return row;
+}
+
+/** QR Code Pix da cobrança. Se falhar (ex.: QR ainda não pronto ou conta sem chave Pix), registra o motivo
+ *  em Admin → Erros e a tela tenta de novo sozinha nas próximas atualizações. */
+async function fetchQr(providerId: string) {
+  try { return await asaas.pixQrCode(providerId); } catch (e) {
+    const { logError } = await import("./errors");
+    await logError({ source: "server", path: "Asaas pixQrCode", message: `QR Code Pix indisponível (${providerId}): ${(e as Error).message}` }).catch(() => undefined);
+    return null;
+  }
 }
 
 export async function pendingCharges(userId: string, dealId?: string) {
@@ -134,6 +145,10 @@ export async function syncCharge(rowId: string) {
     .where(and(eq(payments.id, rowId), eq(payments.status, "PENDENTE"), or(sql`${payments.checkedAt} is null`, lt(payments.checkedAt, new Date(Date.now() - 8000)))))
     .returning();
   if (!row) return;
+  if (!row.pixImage) {
+    const qr = await fetchQr(row.providerId);
+    if (qr) await db.update(payments).set({ pixImage: qr.encodedImage, pixPayload: qr.payload }).where(eq(payments.id, row.id));
+  }
   const p = await asaas.getPayment(row.providerId).catch(() => null);
   if (!p) return;
   if (PAID_STATUSES.has(p.status)) await markPaid(row.id);

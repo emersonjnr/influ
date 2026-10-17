@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { desc, eq, or, sum } from "drizzle-orm";
 import { db, transactions, deals } from "@/db";
@@ -22,7 +23,10 @@ const TX_LABEL: Record<string, string> = {
 
 export default async function Carteira() {
   const live = paymentsLive();
-  if (live) { const u = await requireUser(); await Promise.all([syncPending(u.id), syncPayouts(u.id)]); }
+  const u0 = await requireUser();
+  // a conta de admin não paga nem recebe: o dinheiro da plataforma é visto em Admin → Pagamentos
+  if (u0.role === "ADMIN") redirect("/admin/pagamentos");
+  if (live) await Promise.all([syncPending(u0.id), syncPayouts(u0.id)]);
   const me = await requireUser(); // de novo: o saldo pode ter mudado com a conferência acima
   const [charges, outs] = live ? await Promise.all([pendingCharges(me.id), recentPayouts(me.id)]) : [[], []];
   const txs = await db.query.transactions.findMany({ where: eq(transactions.userId, me.id), orderBy: desc(transactions.createdAt), limit: 50 });

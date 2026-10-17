@@ -27,7 +27,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {process.env.DEMO_MODE === "1" && (
           <div className="bg-ink px-4 py-1.5 text-center text-xs font-semibold text-white">
-            Ambiente de demonstração · dados fictícios · pagamentos simulados
+            Ambiente de demonstração · dados fictícios · {process.env.ASAAS_API_KEY
+              ? (process.env.ASAAS_ENV === "production" ? "pagamentos REAIS ativos" : "pagamentos no ambiente de testes do Asaas (sem dinheiro real)")
+              : "pagamentos simulados"}
           </div>
         )}
         {children}
