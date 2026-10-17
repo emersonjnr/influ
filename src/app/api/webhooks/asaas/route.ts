@@ -2,6 +2,7 @@
 // Configure no Asaas: Integrações → Webhooks → URL https://SEU-SITE/api/webhooks/asaas
 // e o mesmo "Token de autenticação" da variável ASAAS_WEBHOOK_TOKEN.
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/security";
 import { handleWebhook } from "@/lib/payments";
 import { logError } from "@/lib/errors";
 
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const token = process.env.ASAAS_WEBHOOK_TOKEN;
-  if (!token || req.headers.get("asaas-access-token") !== token) {
+  if (!token || !safeEqual(req.headers.get("asaas-access-token"), token)) {
     // registra a tentativa (aparece em Admin → Pagamentos), para descobrir token diferente entre Asaas e Vercel
     await logError({ source: "server", path: "POST /api/webhooks/asaas",
       message: !token ? "Webhook Asaas recusado: ASAAS_WEBHOOK_TOKEN não está configurado na Vercel" : "Webhook Asaas recusado: token diferente do ASAAS_WEBHOOK_TOKEN" }).catch(() => undefined);

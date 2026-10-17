@@ -4,7 +4,7 @@
 // peça para um(a) advogado(a) revisar.
 
 /** Mudou algo relevante nos Termos/Privacidade? Troque a data: todo mundo aceita de novo no próximo acesso. */
-export const TERMS_VERSION = "2026-10-17.2"; // .2: pagamentos reais pelo Asaas (CPF/CNPJ e chave Pix)
+export const TERMS_VERSION = "2026-10-17.3"; // .2: pagamentos pelo Asaas · .3: menores com responsável, comissão mínima, moderação
 export const TERMS_DATE = "17 de outubro de 2026";
 
 export const LEGAL = {

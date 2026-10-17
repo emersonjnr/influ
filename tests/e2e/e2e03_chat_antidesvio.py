@@ -103,8 +103,10 @@ with sync_playwright() as pw:
     a.wait_for_selector("text=Moderação: contatos externos")
     a.screenshot(path=f"{OUT}/10-admin-moderacao.png", full_page=True)
     assert "47 99999-1234" in a.content(), "admin deveria ver o original"
-    a.click("li:has-text('Padaria do Seu Zé') >> button:has-text('Desbloquear')")
-    a.wait_for_timeout(1000)
+    a.click("li:has-text('Padaria do Seu Zé') >> a:has-text('Moderar')")   # vai para a conta (Contas e moderação)
+    a.wait_for_selector("text=Zerar advertências")
+    a.locator("form:has-text('Zerar advertências') textarea").fill("Teste: desbloquear o chat")
+    a.click("button:has-text('Zerar')"); a.wait_for_selector("text=Advertências zeradas")
     b.goto(deal_url); assert "Seu chat está bloqueado" not in b.content()
 
     # ---- celular: painel de gestão e perfil

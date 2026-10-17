@@ -88,6 +88,22 @@ export const users = pgTable("users", {
   pixKey: text("pix_key"),
   pixKeyType: text("pix_key_type"),      // CPF | CNPJ | EMAIL | PHONE | EVP
   asaasCustomerId: text("asaas_customer_id"),
+  // aumenta quando a senha muda ou a conta é excluída: todos os logins antigos deixam de valer
+  sessionVersion: integer("session_version").default(0).notNull(),
+  // moderação: ATIVO | SUSPENSO (até suspendedUntil) | BANIDO
+  status: text("status").default("ATIVO").notNull(),
+  suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
+  statusReason: text("status_reason"),
+  // MENORES DE IDADE (13 a 17): precisam da autorização de um responsável legal
+  birthDate: text("birth_date"),                 // AAAA-MM-DD
+  guardianName: text("guardian_name"),
+  guardianEmail: text("guardian_email"),
+  guardianTaxId: text("guardian_tax_id"),        // CPF do responsável (só números)
+  guardianRelation: text("guardian_relation"),   // Mãe | Pai | Tutor(a) legal
+  guardianConsentAt: timestamp("guardian_consent_at", { withTimezone: true }),
+  guardianConsentMeta: text("guardian_consent_meta"), // IP e navegador no momento da autorização
+  guardianToken: text("guardian_token"),         // hash do link enviado ao responsável
+  guardianTokenExpiresAt: timestamp("guardian_token_expires_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -118,6 +134,7 @@ export const payouts = pgTable("payouts", {
   value: integer("value").notNull(),
   pixKey: text("pix_key").notNull(),
   pixKeyType: text("pix_key_type").notNull(),
+  fee: integer("fee").default(0).notNull(),   // tarifa de saque extra na semana (o grátis é 1 por semana)
   provider: text("provider").default("ASAAS").notNull(),
   providerId: text("provider_id").unique(),
   status: text("status").default("PROCESSANDO").notNull(), // PROCESSANDO | CONCLUIDO | FALHOU | CANCELADO
@@ -217,6 +234,15 @@ export const socialAccounts = pgTable("social_accounts", {
   url: text("url"),
   followers: integer("followers").default(0).notNull(),
   verified: boolean("verified").default(false).notNull(),
+  // conexão oficial (OAuth) com a rede: números vêm da API, não do criador
+  providerUserId: text("provider_user_id"),
+  accessToken: text("access_token"),       // criptografado (AES-256-GCM)
+  refreshToken: text("refresh_token"),     // criptografado
+  tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  syncError: text("sync_error"),
+  stats: jsonb("stats").$type<{ posts?: number; likes?: number; views?: number; following?: number }>(),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("social_user_platform_idx").on(t.userId, t.platform)]);
 
@@ -370,6 +396,10 @@ export const deals = pgTable("deals", {
   offerId: text("offer_id"),        // serviço contratado (quando veio da vitrine)
   addons: jsonb("addons").$type<Addon[]>().default([]).notNull(),
 
+  // contrato com influenciador menor de idade: o responsável também assina (link por e-mail)
+  guardianSignedAt: timestamp("guardian_signed_at", { withTimezone: true }),
+  guardianSignMeta: text("guardian_sign_meta"),
+  guardianSignToken: text("guardian_sign_token"),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 });
@@ -676,3 +706,21 @@ export type Collab = typeof collabs.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type Tier = (typeof tierEnum.enumValues)[number];
 export type DealStatus = (typeof dealStatusEnum.enumValues)[number];
+
+// Freio contra abuso (muitas tentativas em pouco tempo): cadastro, login, chat, API de cupons...
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),            // ex.: "signup:ip:1.2.3.4"
+  count: integer("count").default(0).notNull(),
+  windowStart: timestamp("window_start", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// Histórico de tudo que a equipe fez com uma conta (quem, o quê, por quê)
+export const adminActions = pgTable("admin_actions", {
+  id: id(),
+  adminId: text("admin_id").notNull().references(() => users.id),
+  userId: text("user_id").notNull().references(() => users.id),
+  action: text("action").notNull(),   // ADVERTENCIA | ZERAR_ADVERTENCIAS | SUSPENSAO | BANIMENTO | REATIVACAO | EXCLUSAO
+  reason: text("reason").notNull(),
+  until: timestamp("until", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("admin_actions_user_idx").on(t.userId, t.createdAt)]);

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { desc, eq, gt, sql } from "drizzle-orm";
 import { db, deals, messages, users } from "@/db";
-import { resetStrikesAction } from "@/app/actions";
 import { requireUser } from "@/lib/auth";
 import { STATUS_INFO, TIERS, TIER_INFO, brl } from "@/lib/constants";
 import { Medal, PageTitle, StatusPill } from "@/components/ui";
@@ -207,7 +206,7 @@ export default async function Admin() {
           </ul>
         </section>
         <section>
-          <h2 className="mb-3 text-xl font-bold">Moderação: contatos externos</h2>
+          <h2 className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xl font-bold">Moderação: contatos externos <Link href="/admin/usuarios?advertidas=1" className="text-sm font-semibold text-brand-deep">Ver todas as contas →</Link></h2>
           {offenders.length > 0 && (
             <ul className="panel mb-3 divide-y divide-line">
               {offenders.map((u) => {
@@ -216,9 +215,7 @@ export default async function Admin() {
                   <li key={u.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
                     <span className="min-w-0 flex-1"><b>{u.brand?.companyName ?? u.name}</b> · {u.strikes} advertência{u.strikes > 1 ? "s" : ""}
                       {blocked && <span className="ml-1 text-danger">· chat bloqueado até {u.chatBlockedUntil!.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })}</span>}</span>
-                    <form action={resetStrikesAction}><input type="hidden" name="userId" value={u.id} />
-                      <button className="btn btn-ghost btn-sm">{blocked ? "Desbloquear" : "Zerar"}</button>
-                    </form>
+                    <Link href={`/admin/usuarios/${u.id}`} className="btn btn-ghost btn-sm">Moderar</Link>
                   </li>
                 );
               })}
@@ -258,7 +255,7 @@ const brlShort = (cents: number) => {
 const pctOf = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
 
 function Kpi({ label, value, money }: { label: string; value: string; money?: boolean }) {
-  return <div className="panel p-4"><dt className="text-sm text-mute">{label}</dt><dd className={`display mt-1 text-[1.5rem] font-bold ${money ? "text-jade" : ""}`}>{value}</dd></div>;
+  return <div className="panel min-w-0 p-3 sm:p-4"><dt className="text-xs text-mute sm:text-sm">{label}</dt><dd className={`display mt-1 text-[clamp(1rem,4.6vw,1.5rem)] font-bold leading-tight [overflow-wrap:anywhere] ${money ? "text-jade" : ""}`}>{value}</dd></div>;
 }
 function Bar({ n, max, label, hollow }: { n: number; max: number; label: string; hollow?: boolean }) {
   return (

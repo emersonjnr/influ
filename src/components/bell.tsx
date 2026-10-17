@@ -79,7 +79,7 @@ export function Bell({ initialUnread, initialItems }: { initialUnread: number; i
         )}
         <span className="sr-only">{unread} notificações não lidas</span>
       </summary>
-      <div className="fixed inset-x-3 top-16 z-50 rounded-2xl border border-line bg-white p-2 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px]">
+      <div className="fixed inset-x-3 top-16 z-50 hidden rounded-2xl [details[open]>&]:block border border-line bg-white p-2 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px]">
         <div className="flex items-center justify-between px-2 py-1.5">
           <p className="font-extrabold">Notificações</p>
           {unread > 0 && <button onClick={readAll} className="text-xs font-semibold text-brand-deep hover:underline">Marcar todas como lidas</button>}

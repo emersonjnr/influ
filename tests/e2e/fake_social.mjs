@@ -1,0 +1,26 @@
+// REDES SOCIAIS FALSAS para os testes: imita o login (OAuth) e as APIs do Google/YouTube,
+// Instagram e TikTok. Porta 4020. O "login" já aprova na hora e volta para a Influ com um código.
+import http from "node:http";
+const PORT = Number(process.env.FAKE_SOCIAL_PORT ?? 4020);
+let followers = { yt: 52300, ig: 18400, tt: 91000 };
+const json = (res, data, code = 200) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://x"); const p = u.pathname;
+  let body = ""; for await (const c of req) body += c;
+  const form = Object.fromEntries(new URLSearchParams(body));
+  if (p === "/__followers") { followers = { ...followers, ...JSON.parse(body || "{}") }; return json(res, followers); }
+  // login: devolve para redirect_uri com code e state
+  if (p.endsWith("/auth")) {
+    const back = new URL(u.searchParams.get("redirect_uri")); back.searchParams.set("code", `code-${p.split("/")[1]}`); back.searchParams.set("state", u.searchParams.get("state"));
+    res.writeHead(302, { Location: back.toString() }); return res.end();
+  }
+  if (p.endsWith("/token")) {
+    if (!form.client_secret) return json(res, { error: "invalid_client" }, 400);
+    return json(res, { access_token: `tok-${p.split("/")[1]}-${Date.now()}`, refresh_token: "ref-1", expires_in: 3600 });
+  }
+  if (p === "/instagram/long" || p === "/instagram/refresh") return json(res, { access_token: `long-ig-${Date.now()}`, token_type: "bearer", expires_in: 5183944 });
+  if (p === "/youtube/channels") return json(res, { items: [{ id: "UC_fake123", snippet: { title: "Canal da Lari", customUrl: "@larimonteiro" }, statistics: { subscriberCount: String(followers.yt), viewCount: "1200000", videoCount: "87" } }] });
+  if (p === "/instagram/me") return json(res, { user_id: "17841400000", username: "larimonteiro", followers_count: followers.ig, follows_count: 300, media_count: 240, account_type: "MEDIA_CREATOR" });
+  if (p === "/tiktok/me") return json(res, { data: { user: { open_id: "tt-open-1", username: "larimonteiro", display_name: "Lari", follower_count: followers.tt, following_count: 120, likes_count: 2300000, video_count: 310 } }, error: { code: "ok" } });
+  json(res, { error: `rota falsa não implementada: ${p}` }, 404);
+}).listen(PORT, () => console.log(`Redes falsas em http://127.0.0.1:${PORT}`));

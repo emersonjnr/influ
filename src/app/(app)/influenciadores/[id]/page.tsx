@@ -7,6 +7,8 @@ import { Suspense } from "react";
 import { desc, eq, sql } from "drizzle-orm";
 import { db, users, influencerProfiles, portfolioItems, socialAccounts } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { isBlocked } from "@/lib/account-status";
+import { isMinor, awaitingGuardian } from "@/lib/minors";
 import { explainMatch, aiEnabled } from "@/lib/ai";
 import { matchScore } from "@/lib/match";
 import { recordClick, activeBoosts } from "@/lib/boosts";
@@ -30,7 +32,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
   const { d: boostId } = await searchParams;
   const me = await requireUser();
   const u = await db.query.users.findFirst({ where: eq(users.id, id), with: { influencer: { with: { offers: true } } } });
-  if (!u?.influencer || u.deletedAt) notFound();
+  if (!u?.influencer || ((isBlocked(u) || (awaitingGuardian(u) && me.id !== u.id)) && me.role !== "ADMIN")) notFound();
   const p = u.influencer;
 
   // métricas: visitas ao perfil e cliques vindos do destaque pago
@@ -72,6 +74,8 @@ export default async function InfluencerPage({ params, searchParams }: { params:
     proof.results > 0 && ["Alcance médio por publi", compact(proof.avgReach), `${proof.results} resultado${proof.results > 1 ? "s" : ""} com print`],
     proof.sales > 0 && ["Vendas com o cupom", brl(proof.sales), `${proof.salesCount} compras registradas pelas marcas`],
     proof.repeatBrands > 0 && ["Marcas que voltaram", String(proof.repeatBrands), "contrataram de novo"],
+    accounts.some((a) => a.verified) && ["Seguidores verificados", compact(accounts.filter((a) => a.verified).reduce((s, a) => s + a.followers, 0)),
+      `confirmados direto no ${accounts.filter((a) => a.verified).map((a) => PLATFORM_LABEL[a.platform]).join(", ")}`],
   ].filter(Boolean) as [string, string, string][];
 
   const sections = [
@@ -96,6 +100,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
             <div className="flex flex-wrap items-center gap-2">
               <Medal tier={p.tier} />
               {boosted.has(u.id) && <BoostTag />}
+              {isMinor(u) && <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold ring-1 ring-white/30" title="Contratos também assinados pelo responsável legal">🛡️ Menor de idade · autorizado pelo responsável</span>}
               {agency?.status === "ATIVO" && (
                 <Link href={`/agencias/${agency.agencyId}`} className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold ring-1 ring-white/30 hover:bg-white/25">🏢 Gerenciado por {agency.agencyName}</Link>
               )}
@@ -162,13 +167,13 @@ export default async function InfluencerPage({ params, searchParams }: { params:
           {/* declarado pelo criador */}
           <section className="rounded-[24px] bg-white p-5 ring-1 ring-line">
             <h2 className="font-extrabold">Redes</h2>
-            <p className="text-xs text-mute">Informado pelo criador</p>
+            <p className="text-xs text-mute">{accounts.some((a) => a.verified) ? "✓ = conectado à rede (número confirmado); o resto foi informado pelo criador" : "Informado pelo criador"}</p>
             <ul className="mt-3 flex flex-col gap-2">
               {accounts.map((a) => (
                 <li key={a.id}>
                   <a href={a.url ?? "#"} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-3 rounded-xl p-1.5 hover:bg-bg">
                     <PlatformIcon p={a.platform} size={28} />
-                    <span className="flex-1 text-sm font-semibold">{PLATFORM_LABEL[a.platform]}</span>
+                    <span className="flex-1 text-sm font-semibold">{PLATFORM_LABEL[a.platform]}{a.verified && <span className="ml-1 text-xs font-bold text-jade" title="Número confirmado pela própria rede">✓ verificado</span>}</span>
                     <b>{compact(a.followers)}</b>
                   </a>
                 </li>

@@ -3,6 +3,7 @@
 // Os contadores ficam gravados no próprio post (likesCount...) para o feed
 // carregar rápido, e são atualizados junto com cada ação.
 // ============================================================
+import { visibleUserId } from "./visible";
 import "server-only";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db, posts, postLikes, postComments, follows, offers, campaigns } from "@/db";
@@ -105,6 +106,7 @@ export async function getFeed(me: CurrentUser, opts: { onlyFollowing?: boolean; 
     where.push(inArray(posts.authorId, ids));
   }
   if (opts.before) where.push(lt(posts.createdAt, opts.before));
+  where.push(visibleUserId(posts.authorId));
   const rows = await db.query.posts.findMany({
     where: where.length ? and(...where) : undefined, orderBy: desc(posts.createdAt), limit: opts.limit ?? 20,
     with: {

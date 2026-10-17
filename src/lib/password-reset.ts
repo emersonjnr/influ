@@ -56,7 +56,7 @@ export async function findValidReset(token: string) {
 }
 
 export async function resetPassword(token: string, password: string) {
-  if (password.length < 6) throw new DealError("A senha precisa de pelo menos 6 caracteres.");
+  if (password.length < 8) throw new DealError("A senha precisa de pelo menos 8 caracteres.");
   const r = await findValidReset(token);
   if (!r) throw new DealError("Este link expirou ou já foi usado. Peça um novo.");
   const passwordHash = await bcrypt.hash(password, 10);
@@ -67,7 +67,7 @@ export async function resetPassword(token: string, password: string) {
     if (!used.length) throw new DealError("Este link já foi usado. Peça um novo.");
     // invalida qualquer outro link pendente do mesmo usuário
     await tx.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.userId, r.userId), isNull(passwordResets.usedAt)));
-    const [u] = await tx.update(users).set({ passwordHash }).where(eq(users.id, r.userId)).returning({ id: users.id, role: users.role, email: users.email });
+    const [u] = await tx.update(users).set({ passwordHash, sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, r.userId)).returning({ id: users.id, role: users.role, email: users.email });
     await tx.delete(loginAttempts).where(eq(loginAttempts.email, u.email)); // destrava o login, se estava bloqueado
     return u;
   });

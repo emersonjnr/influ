@@ -30,7 +30,7 @@ export function LegalShell({ title, summary, toc, children }: {
             {toc.map(([id, label]) => <li key={id}><a href={`#${id}`} className="text-brand-deep hover:underline">{label}</a></li>)}
           </ol>
         </nav>
-        <article className="legal mt-6 rounded-[20px] bg-white p-5 leading-relaxed text-ink-soft ring-1 ring-line sm:p-8
+        <article className="legal mt-6 rounded-[20px] bg-white p-5 [overflow-wrap:anywhere] leading-relaxed text-ink-soft ring-1 ring-line sm:p-8
           [&_h2]:mt-8 [&_h2]:scroll-mt-6 [&_h2]:text-xl [&_h2]:font-extrabold [&_h2]:text-ink [&_h2:first-child]:mt-0
           [&_li]:mt-1 [&_ol]:list-[lower-alpha] [&_ol]:pl-6 [&_p]:mt-3 [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-6 [&_b]:text-ink">
           {children}

@@ -5,6 +5,7 @@
 // (reaproveita todo o fluxo de parceria). Se um sumir, os outros recebem normalmente.
 // Por cima, há um CHAT DO GRUPO para combinar data, roteiro, hashtag e horário.
 // ============================================================
+import { visibleUser } from "./visible";
 import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, collabs, collabMessages, deals, users, influencerProfiles, brandProfiles } from "@/db";
@@ -95,7 +96,7 @@ export async function listOpenCollabs(viewerTier: Tier | null, limit = 12, brand
     c: collabs, company: brandProfiles.companyName, avatar: users.avatarUrl, brandCity: users.city,
     taken: sql<number>`(select count(*)::int from ${deals} where ${deals.collabId} = ${collabs.id} and ${deals.contractHash} is not null and ${deals.status} <> 'CANCELADA')`,
   }).from(collabs).innerJoin(users, eq(users.id, collabs.brandId)).innerJoin(brandProfiles, eq(brandProfiles.userId, users.id))
-    .where(and(eq(collabs.open, true), viewerTier ? inArray(collabs.tier, visibleTiers(viewerTier)) : undefined, brandId ? eq(collabs.brandId, brandId) : undefined))
+    .where(and(eq(collabs.open, true), visibleUser(), viewerTier ? inArray(collabs.tier, visibleTiers(viewerTier)) : undefined, brandId ? eq(collabs.brandId, brandId) : undefined))
     .orderBy(desc(collabs.createdAt)).limit(limit);
   return rows.map((r) => ({ ...r.c, company: r.company, avatar: r.avatar, city: r.c.city ?? r.brandCity, left: Math.max(0, r.c.slots - r.taken) })).filter((r) => r.left > 0);
 }

@@ -13,9 +13,18 @@ import type { Tier } from "@/db/schema";
 
 export const metadata = { title: "Explorar" };
 type SP = { q?: string; tab?: string; nicho?: string; rede?: string | string[]; uf?: string; nivel?: string; ordem?: string; preco?: string; sexo?: string; idade?: string; fav?: string };
-const TABS = [
-  ["servicos", "Serviços"], ["influenciadores", "Influenciadores"], ["marcas", "Marcas"], ["campanhas", "Campanhas"],
-] as const;
+// Serviços x Campanhas (a dúvida mais comum):
+//  - SERVIÇO  = o criador anuncia o que vende, com preço e prazo fechados → a MARCA compra.
+//  - CAMPANHA = a marca anuncia o que precisa, com orçamento → o CRIADOR se candidata.
+const TAB_INFO: Record<string, [string, string]> = {
+  servicos: ["Serviços prontos", "Pacotes que os criadores vendem com preço e prazo fechados. Escolha, pague e o criador publica, como pedir num cardápio."],
+  influenciadores: ["Influenciadores", "Perfis completos para você mandar uma proposta sob medida."],
+  campanhas: ["Campanhas", "Vagas que as marcas abriram, com orçamento. Candidate-se e combine os detalhes no chat."],
+  marcas: ["Marcas", "Empresas do seu nível. Veja o histórico delas e mande uma proposta."],
+};
+const ROLE_TABS: Record<string, string[]> = {
+  BRAND: ["servicos", "influenciadores"], INFLUENCER: ["campanhas", "marcas"], ADMIN: ["influenciadores", "marcas", "servicos", "campanhas"],
+};
 
 export default async function Explorar({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -57,7 +66,7 @@ export default async function Explorar({ searchParams }: { searchParams: Promise
       {/* abas */}
       <nav aria-label="O que explorar" className="-mx-4 mt-4 overflow-x-auto px-4">
         <ul className="flex min-w-max gap-2">
-          {TABS.map(([k, label]) => (
+          {[...new Set([...(ROLE_TABS[me.role] ?? ROLE_TABS.ADMIN), tab])].map((k) => [k, TAB_INFO[k]?.[0] ?? k] as const).map(([k, label]) => (
             <li key={k}>
               <Link href={keep({ tab: k })} aria-current={tab === k ? "page" : undefined}
                 className={`block rounded-full px-4 py-2 text-sm font-bold ${tab === k ? "bg-brand-deep text-white" : "bg-white text-ink-soft ring-1 ring-line hover:ring-brand"}`}>{label}</Link>
@@ -65,6 +74,8 @@ export default async function Explorar({ searchParams }: { searchParams: Promise
           ))}
         </ul>
       </nav>
+
+      {TAB_INFO[tab] && <p className="mt-3 max-w-[70ch] text-sm text-ink-soft">{TAB_INFO[tab][1]}</p>}
 
       {understood && (
         <p className="mt-4 text-sm text-ink-soft" aria-live="polite">

@@ -1,8 +1,8 @@
 // Mostra, num exemplo de R$ 1.000, quanto fica com cada um: Influ, agência e influenciador.
-import { brl, FEE_PERCENT } from "@/lib/constants";
+import { brl, platformFee } from "@/lib/constants";
 
 export function SplitPreview({ pct, base = 100_000 }: { pct: number; base?: number }) {
-  const influ = Math.round((base * FEE_PERCENT) / 100);
+  const influ = platformFee(base);
   const agency = Math.round((base * pct) / 100);
   const creator = base - influ - agency;
   const parts = [

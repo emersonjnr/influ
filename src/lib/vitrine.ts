@@ -6,10 +6,11 @@ import { db, offers, influencerProfiles, users, brandProfiles, campaigns, social
 import type { Tier } from "@/db/schema";
 import { visibleTiers } from "./constants";
 import { activeBoosts, recordImpressions } from "./boosts";
+import { visibleUser } from "./visible";
 
 /** Serviços à venda (vitrine de produtos). Destacados primeiro, depois por nota. */
 export async function listServices(viewerTier: Tier | null, opts: { limit?: number; platform?: string; maxPrice?: number; niche?: string; q?: string; sort?: string; perUser?: number } = {}) {
-  const where = [eq(offers.active, true)];
+  const where = [eq(offers.active, true), visibleUser()];
   if (viewerTier) where.push(inArray(influencerProfiles.tier, visibleTiers(viewerTier)));
   if (opts.platform) where.push(eq(offers.platform, opts.platform));
   if (opts.maxPrice) where.push(sql`${offers.price} <= ${opts.maxPrice * 100}`);
@@ -59,7 +60,7 @@ export async function completedCounts(userIds: string[], side: "influencer" | "b
 
 /** Marcas visíveis, com quantas campanhas abertas têm */
 export async function listBrands(viewerTier: Tier | null, opts: { limit?: number; q?: string; segment?: string } = {}) {
-  const where = [sql`${users.deletedAt} is null`];
+  const where = [visibleUser()];
   if (viewerTier) where.push(inArray(brandProfiles.tier, visibleTiers(viewerTier)));
   if (opts.segment) where.push(eq(brandProfiles.segment, opts.segment));
   if (opts.q) where.push(sql`(${brandProfiles.companyName} ilike ${"%" + opts.q + "%"} or ${brandProfiles.description} ilike ${"%" + opts.q + "%"})`);
@@ -79,7 +80,7 @@ export type BrandItem = Awaited<ReturnType<typeof listBrands>>[number];
 
 /** Campanhas abertas como "banners" da vitrine */
 export async function listCampaignBanners(viewerTier: Tier | null, limit = 10) {
-  const where = [eq(campaigns.open, true)];
+  const where = [eq(campaigns.open, true), visibleUser()];
   if (viewerTier) where.push(inArray(campaigns.tier, visibleTiers(viewerTier)));
   const rows = await db.select({ c: campaigns, b: brandProfiles, u: users }).from(campaigns)
     .innerJoin(brandProfiles, eq(brandProfiles.id, campaigns.brandId)).innerJoin(users, eq(users.id, brandProfiles.userId))
@@ -107,7 +108,7 @@ export async function listNearby(viewerTier: Tier, city: string | null, state: s
   const sameCity = (c: string | null) => !!city && !!c && c.localeCompare(city, "pt-BR", { sensitivity: "base" }) === 0;
   const camps = await db.select({ c: campaigns, b: brandProfiles, u: users }).from(campaigns)
     .innerJoin(brandProfiles, eq(brandProfiles.id, campaigns.brandId)).innerJoin(users, eq(users.id, brandProfiles.userId))
-    .where(and(eq(campaigns.open, true), inArray(campaigns.tier, tiers),
+    .where(and(eq(campaigns.open, true), inArray(campaigns.tier, tiers), visibleUser(),
       sql`coalesce(${campaigns.state}, ${users.state}) = ${state}`))
     .orderBy(desc(campaigns.createdAt)).limit(60);
   const campaignsNear = camps
@@ -117,7 +118,7 @@ export async function listNearby(viewerTier: Tier, city: string | null, state: s
     open: sql<number>`(select count(*)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
     topBudget: sql<number>`(select coalesce(max(${campaigns.budget}),0)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
   }).from(brandProfiles).innerJoin(users, eq(users.id, brandProfiles.userId))
-    .where(and(inArray(brandProfiles.tier, tiers), eq(users.state, state))).orderBy(desc(brandProfiles.rating)).limit(60);
+    .where(and(inArray(brandProfiles.tier, tiers), eq(users.state, state), visibleUser())).orderBy(desc(brandProfiles.rating)).limit(60);
   const brandsNear = brandRows
     .map(({ b, u, open, topBudget }) => ({ ...b, userId: u.id, avatarUrl: u.avatarUrl, coverUrl: u.coverUrl, city: u.city, state: u.state, openCampaigns: open, topBudget, boosted: false, boostId: null, near: sameCity(u.city) ? 2 : 1 }))
     .sort((a, b) => b.near - a.near || b.openCampaigns - a.openCampaigns).slice(0, limit);

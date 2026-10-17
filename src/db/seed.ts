@@ -19,7 +19,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     const r = await db.execute(sql`select count(*)::int as n from users`);
     if ((r.rows[0] as { n: number }).n > 0) return { skipped: true, message: "Banco já tem dados, seed ignorado." };
   }
-  await db.execute(sql`TRUNCATE provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
+  await db.execute(sql`TRUNCATE rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
 
   const pass = await bcrypt.hash("influ123", 10);
   const days = (n: number) => new Date(Date.now() + n * 86400_000);
@@ -443,6 +443,12 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
 
   // ---------------- imagens ilustrativas: todo perfil da demo sem foto ganha avatar/logo e capa ----------------
   await illustrateDemo();
+
+  // uma criadora menor de idade (16 anos), já autorizada pela mãe: mostra o selo e a assinatura do responsável
+  await db.execute(sql`update users set birth_date = to_char((now() at time zone 'America/Sao_Paulo')::date - interval '16 years 3 months', 'YYYY-MM-DD'),
+    guardian_name = 'Cláudia Ribeiro', guardian_email = 'claudia.responsavel@demo.influ.app', guardian_tax_id = '52998224725',
+    guardian_relation = 'Mãe', guardian_consent_at = now() - interval '20 days', guardian_consent_meta = 'demonstração'
+    where id = (select id from users where role = 'INFLUENCER' and email like '%@demo.influ.app' order by email limit 1 offset 3)`);
 
   // contas da demo já aceitaram os Termos (a versão atual)
   const { TERMS_VERSION } = await import("../lib/legal");

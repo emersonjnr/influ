@@ -157,6 +157,10 @@ export const AGE_BANDS = ["13-17", "18-24", "25-34", "35-44", "45+"];
 export const PAYMENT_LABEL: Record<string, string> = { DINHEIRO: "Dinheiro", PERMUTA: "Permuta", MISTO: "Dinheiro + permuta" };
 export const BARTER_MIN_FEE = 500;               // taxa mínima da Influ numa permuta: R$ 5
 export const BARTER_AUTO_CONFIRM_DAYS = 7;       // marca marcou "entregue" e o influenciador não respondeu: confirma sozinho
+/** Comissão mínima por parceria em dinheiro: protege as parcerias pequenas, em que a taxa do Pix comeria tudo */
+export const MIN_DEAL_FEE = 500; // R$ 5
+/** Comissão da Influ sobre o valor em dinheiro: 10% com mínimo de R$ 5 (nunca mais que o próprio valor) */
+export const platformFee = (amount: number) => (amount > 0 ? Math.min(amount, Math.max(MIN_DEAL_FEE, Math.round((amount * FEE_PERCENT) / 100))) : 0);
 /** Taxa da Influ sobre a permuta (mesmo % da comissão, cobrada em dinheiro da marca no momento do acordo) */
 export const barterFee = (value: number) => (value > 0 ? Math.max(BARTER_MIN_FEE, Math.round((value * FEE_PERCENT) / 100)) : 0);
 /** Como mostrar o valor de uma parceria: "R$ 300", "Permuta R$ 200" ou "R$ 300 + permuta R$ 200" */

@@ -24,7 +24,20 @@ import { barterFee, brl } from "./constants";
 
 export const paymentsLive = asaasEnabled;
 export const MIN_CHARGE = 1000;   // R$ 10
-export const MIN_PAYOUT = 1000;   // R$ 10
+export const MIN_PAYOUT = 5000;   // R$ 50 (evita muitos saques pequenos, que custam tarifa)
+export const PAYOUT_FEE = 200;    // R$ 2 por saque extra na mesma semana (o Asaas cobra isso depois de 30 Pix/mês)
+export const FREE_PAYOUTS_PER_WEEK = 1;
+
+/** Quantos saques a pessoa já fez nesta semana (segunda a domingo, horário de Brasília) */
+export async function payoutsThisWeek(userId: string) {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(payouts).where(and(eq(payouts.userId, userId),
+    inArray(payouts.status, ["PROCESSANDO", "CONCLUIDO"]),
+    sql`${payouts.createdAt} >= date_trunc('week', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`));
+  return r?.n ?? 0;
+}
+export async function nextPayoutFee(userId: string) {
+  return (await payoutsThisWeek(userId)) >= FREE_PAYOUTS_PER_WEEK ? PAYOUT_FEE : 0;
+}
 
 const reais = (cents: number) => Math.round(cents) / 100;
 const cents = (reaisValue: number) => Math.round(reaisValue * 100);
@@ -175,6 +188,7 @@ async function refundPayout(payoutId: string, reason: string, status: "FALHOU" |
   await db.transaction(async (tx) => {
     await tx.update(users).set({ balance: sql`${users.balance} + ${p.value}` }).where(eq(users.id, p.userId));
     await tx.insert(transactions).values({ userId: p.userId, type: "ESTORNO", amount: p.value, description: `Saque não concluído, valor devolvido ao saldo (${reason})`.slice(0, 300) });
+    if (p.fee) await tx.insert(transactions).values({ userId: null, type: "TAXA", amount: -p.fee, description: "Tarifa de saque devolvida (saque não concluído)" });
   });
   await notify({ userId: p.userId, kind: "PAGAMENTO", link: "/carteira", title: "Saque não concluído", body: `${brl(p.value)} voltaram para o seu saldo. Confira sua chave Pix.` });
 }
@@ -189,17 +203,20 @@ export async function requestPayout(me: CurrentUser, value: number) {
   const u = await db.query.users.findFirst({ where: eq(users.id, me.id) });
   if (!u?.pixKey || !u.pixKeyType) throw new DealError("Cadastre sua chave Pix antes de sacar.");
   if (value < MIN_PAYOUT) throw new DealError(`Saque mínimo de ${brl(MIN_PAYOUT)}.`);
+  const fee = await nextPayoutFee(me.id);
   // reserva o valor ANTES de pedir ao Asaas (assim ninguém saca o mesmo saldo duas vezes)
   const payoutId = crypto.randomUUID();
   await db.transaction(async (tx) => {
     const ok = await tx.update(users).set({ balance: sql`${users.balance} - ${value}` })
       .where(and(eq(users.id, me.id), gte(users.balance, value))).returning({ id: users.id });
     if (!ok.length) throw new DealError("Saldo insuficiente.");
-    await tx.insert(payouts).values({ id: payoutId, userId: me.id, value, pixKey: u.pixKey!, pixKeyType: u.pixKeyType! });
-    await tx.insert(transactions).values({ userId: me.id, type: "SAQUE", amount: -value, description: `Saque Pix para ${maskPixKey(u.pixKeyType!, u.pixKey!)}` });
+    await tx.insert(payouts).values({ id: payoutId, userId: me.id, value, fee, pixKey: u.pixKey!, pixKeyType: u.pixKeyType! });
+    await tx.insert(transactions).values({ userId: me.id, type: "SAQUE", amount: -value,
+      description: `Saque Pix para ${maskPixKey(u.pixKeyType!, u.pixKey!)}${fee ? ` (inclui tarifa de ${brl(fee)} por saque extra na semana)` : ""}` });
+    if (fee) await tx.insert(transactions).values({ userId: null, type: "TAXA", amount: fee, description: "Tarifa de saque extra" });
   });
   try {
-    const t = await asaas.createPixTransfer({ value: reais(value), pixAddressKey: u.pixKey, pixAddressKeyType: u.pixKeyType, description: "Influ · saque", externalReference: `influ-payout:${payoutId}` });
+    const t = await asaas.createPixTransfer({ value: reais(value - fee), pixAddressKey: u.pixKey, pixAddressKeyType: u.pixKeyType, description: "Influ · saque", externalReference: `influ-payout:${payoutId}` });
     await db.update(payouts).set({ providerId: t.id }).where(eq(payouts.id, payoutId));
     if (t.status === "DONE") await finishPayout(payoutId);
     else if (t.status === "FAILED" || t.status === "CANCELLED") await refundPayout(payoutId, t.failReason ?? "recusado pelo banco", t.status === "FAILED" ? "FALHOU" : "CANCELADO");
@@ -273,6 +290,6 @@ export async function approveOutgoing(body: { type?: string; transfer?: { id?: s
   const ref = t.externalReference?.startsWith("influ-payout:") ? t.externalReference.slice(13) : null;
   const [p] = await db.select().from(payouts).where(and(
     ref ? eq(payouts.id, ref) : eq(payouts.providerId, t.id ?? "-"), inArray(payouts.status, ["PROCESSANDO"])));
-  if (!p || (t.value !== undefined && cents(t.value) !== p.value)) return { status: "REFUSED", refuseReason: "Saque não encontrado ou valor diferente." };
+  if (!p || (t.value !== undefined && cents(t.value) !== p.value - p.fee)) return { status: "REFUSED", refuseReason: "Saque não encontrado ou valor diferente." };
   return { status: "APPROVED" };
 }

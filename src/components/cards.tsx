@@ -78,7 +78,7 @@ export function ServiceCard({ s }: { s: ServiceCardData }) {
         <h3 className="mt-2.5 line-clamp-2 text-[.95rem] font-semibold leading-snug group-hover:text-brand-deep">{s.title}</h3>
       </Link>
       <p className="mt-1 text-xs text-mute">{s.format}{dur ? ` de ${dur}` : ""}</p>
-      <p className="mt-1 flex items-center gap-2">
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
         <b className="text-[1.02rem] text-jade">{brl(s.price)}</b>
         {s.addons.length > 0 && <span className="perk perk-green">+{s.addons.length} extras</span>}
       </p>

@@ -5,7 +5,7 @@ import { deletionBlockers } from "@/lib/account";
 import { LEGAL, TERMS_VERSION } from "@/lib/legal";
 import { dateBR } from "@/lib/constants";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { deleteAccountAction } from "@/app/actions";
+import { deleteAccountAction, logoutEverywhereAction } from "@/app/actions";
 
 export const metadata = { title: "Privacidade e dados" };
 
@@ -34,6 +34,12 @@ export default async function AccountPage() {
         <h2 className="text-lg font-extrabold">Baixar meus dados</h2>
         <p className="mt-1 text-sm text-ink-soft">Um arquivo com sua conta, perfil, parcerias, mensagens que você enviou, transações, avaliações e avisos.</p>
         <a href="/api/meus-dados" className="btn btn-hot mt-3 w-fit" download>Baixar arquivo (.json)</a>
+      </section>
+
+      <section className="panel p-5">
+        <h2 className="text-lg font-extrabold">Segurança</h2>
+        <p className="mt-1 text-sm text-ink-soft">Esqueceu a conta aberta em outro celular ou computador? Saia de todos os aparelhos de uma vez (você continua logado só neste). Trocar a senha também faz isso automaticamente.</p>
+        <form action={logoutEverywhereAction} className="mt-3"><button className="btn btn-ghost btn-sm">Sair de todos os outros aparelhos</button></form>
       </section>
 
       <section className="panel p-5">

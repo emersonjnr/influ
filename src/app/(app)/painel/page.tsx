@@ -81,7 +81,7 @@ export default async function Inicio() {
             {todo.slice(0, 6).map((d) => {
               const other = isBrand ? d.influencer.name : d.brand.brand?.companyName ?? d.brand.name;
               return (
-                <li key={d.id} className="w-80 shrink-0">
+                <li key={d.id} className="w-[min(20rem,85vw)] shrink-0">
                   <Link href={`/parcerias/${d.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-white p-3 hover:border-brand">
                     <Avatar name={other} size={40} src={isBrand ? d.influencer.avatarUrl : d.brand.avatarUrl} />
                     <span className="min-w-0 flex-1">

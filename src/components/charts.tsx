@@ -52,7 +52,7 @@ export function ColumnChart({ rows, series, fmt, stacked = true, height = 190, h
   const max = niceMax(stacked ? Math.max(...totals) : Math.max(...rows.flatMap((r) => series.map((s) => Number(r[s.key])))));
   return (
     <div>
-      <div className="relative flex gap-2 pl-12" style={{ height }}>
+      <div className="relative flex gap-1 pl-12 sm:gap-2" style={{ height }}>
         {/* grade discreta: 0, metade e topo */}
         {[1, 0.5, 0].map((f) => (
           <div key={f} className="pointer-events-none absolute inset-x-0 pl-12" style={{ bottom: `${f * 100}%` }}>
@@ -61,7 +61,7 @@ export function ColumnChart({ rows, series, fmt, stacked = true, height = 190, h
           </div>
         ))}
         {rows.map((r, i) => (
-          <div key={r.label} className="group relative flex h-full flex-1 items-end justify-center gap-[2px]" tabIndex={0}>
+          <div key={r.label} className="group relative flex h-full min-w-0 flex-1 items-end justify-center gap-[2px]" tabIndex={0}>
             {stacked ? (
               <div className="flex w-full max-w-[44px] flex-col-reverse gap-[2px]" style={{ height: `${(totals[i] / max) * 100}%` }}>
                 {series.map((s, k) => {
@@ -83,9 +83,9 @@ export function ColumnChart({ rows, series, fmt, stacked = true, height = 190, h
           </div>
         ))}
       </div>
-      <div className="mt-1.5 flex gap-2 pl-12">
+      <div className="mt-1.5 flex gap-1 pl-12 sm:gap-2">
         {rows.map((r, i) => (
-          <span key={r.label} className={`flex-1 text-center text-[.7rem] ${i === rows.length - 1 ? "font-bold text-ink" : "text-mute"}`}>{r.label}</span>
+          <span key={r.label} className={`min-w-0 flex-1 text-center text-[.6rem] sm:text-[.7rem] ${i === rows.length - 1 ? "font-bold text-ink" : "text-mute"}`}>{r.label}</span>
         ))}
       </div>
       {highlightLast ?? (rows.at(-1)?.label.endsWith("*") && <p className="mt-1 text-right text-[.68rem] text-mute">* mês em andamento</p>)}

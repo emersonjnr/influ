@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isMinor } from "@/lib/minors";
 import { paymentsLive, syncPending, pendingCharges, dealTotal } from "@/lib/payments";
 import { asaasSandbox } from "@/lib/asaas";
 import { ChargeCard, TaxIdForm } from "@/components/payment-ui";
@@ -10,7 +11,7 @@ import { loadDeal, type FullDeal } from "@/lib/deals";
 import { activeLink, actAs, type Actor } from "@/lib/agency";
 import { SplitPreview } from "@/components/split-preview";
 import { PaymentFields } from "@/components/payment-fields";
-import { AUTO_RELEASE_DAYS, DEAL_STEPS, FEE_PERCENT, PLATFORM_LABEL, PLATFORMS, REVIEW_CRITERIA, STATUS_INFO, brl, dateBR, barterFee, dealPrice } from "@/lib/constants";
+import { AUTO_RELEASE_DAYS, DEAL_STEPS, FEE_PERCENT, PLATFORM_LABEL, PLATFORMS, REVIEW_CRITERIA, STATUS_INFO, brl, dateBR, barterFee, dealPrice, platformFee } from "@/lib/constants";
 import { Avatar, Medal, StatusPill } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import * as A from "@/app/actions";
@@ -152,7 +153,7 @@ function Box({ title, children, tone = "panel" }: { title: string; children: Rea
 
 function NextStep({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand: boolean }) {
   const h = { dealId: d.id };
-  const fee = Math.round((d.amount * FEE_PERCENT) / 100);
+  const fee = platformFee(d.amount);
   switch (d.status) {
     case "NEGOCIACAO":
       return (
@@ -171,7 +172,8 @@ function NextStep({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand:
           <Box title="Assinatura do contrato" tone="warn">
             <Sig label={d.brand.brand?.companyName ?? d.brand.name} at={d.brandSignedAt} />
             <Sig label={d.influencer.name} at={d.influencerSignedAt} />
-            {mineSigned ? <p className="mt-3 text-sm">{(me as Actor).actorId ? "Já assinado do lado do influenciador." : "Você já assinou."} Aguardando a outra parte.</p> : (me as Actor).actorId && !(me as Actor).canSign ? (
+            {d.influencer.guardianName && isMinor(d.influencer) && <Sig label={`${d.influencer.guardianName} (responsável legal)`} at={d.guardianSignedAt} />}
+            {mineSigned ? <p className="mt-3 text-sm">{(me as Actor).actorId ? "Já assinado do lado do influenciador." : "Você já assinou."} {d.brandSignedAt && d.influencerSignedAt ? "Falta só o responsável legal assinar pelo link que enviamos por e-mail." : "Aguardando a outra parte."}</p> : (me as Actor).actorId && !(me as Actor).canSign ? (
               <p className="mt-3 rounded-xl bg-bg p-3 text-sm">Aguardando {d.influencer.name.split(" ")[0]} assinar pelo app (a agência não tem permissão de assinatura).</p>
             ) : me.role !== "ADMIN" && (
               <ActionForm action={A.signContractAction} hidden={h} className="mt-4">
@@ -340,7 +342,7 @@ function Terms({ d }: { d: FullDeal }) {
         {d.paymentType !== "DINHEIRO" && <><dt className="text-mute">Permuta</dt><dd>{d.barterDescription}</dd></>}
         <dt className="text-mute">Rede</dt><dd>{PLATFORM_LABEL[d.platform] ?? d.platform}</dd>
         <dt className="text-mute">Prazo</dt><dd>{d.deadline ? dateBR(d.deadline) : "15 dias após depósito"}</dd>
-        <dt className="text-mute">Influ ({FEE_PERCENT}%)</dt><dd>{brl(Math.round(d.amount * FEE_PERCENT / 100))}</dd>
+        <dt className="text-mute">Influ ({FEE_PERCENT}%)</dt><dd>{brl(platformFee(d.amount))}</dd>
       </dl>
       <p className="mt-3 whitespace-pre-line border-t border-line pt-3 text-sm text-ink-soft">{d.deliverables}</p>
       {d.campaign && <Link href={`/campanhas/${d.campaign.id}`} className="mt-3 block text-sm font-semibold text-plum underline">Ver campanha original</Link>}

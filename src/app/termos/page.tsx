@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalShell } from "@/components/legal-shell";
 import { LEGAL } from "@/lib/legal";
-import { FEE_PERCENT, AUTO_RELEASE_DAYS, MAX_STRIKES, BARTER_AUTO_CONFIRM_DAYS, brl, BARTER_MIN_FEE } from "@/lib/constants";
+import { FEE_PERCENT, AUTO_RELEASE_DAYS, MAX_STRIKES, BARTER_AUTO_CONFIRM_DAYS, brl, BARTER_MIN_FEE, MIN_DEAL_FEE } from "@/lib/constants";
 
 export const metadata: Metadata = { title: "Termos de Uso" };
 
@@ -20,8 +20,8 @@ export default function TermsPage() {
     <LegalShell title="Termos de Uso" toc={TOC} summary={
       <ul>
         <li>A Influ aproxima marcas e criadores de conteúdo e guarda o pagamento até a entrega ser aprovada. A parceria é entre vocês dois; a Influ intermedia.</li>
-        <li>Você precisa ter 18 anos ou mais e informar dados verdadeiros.</li>
-        <li>A Influ fica com {FEE_PERCENT}% do valor de cada parceria concluída.</li>
+        <li>Você precisa ter 18 anos ou mais. Criadores de 13 a 17 anos podem usar com autorização do responsável legal, que também assina cada contrato.</li>
+        <li>A Influ fica com {FEE_PERCENT}% do valor de cada parceria concluída (mínimo de {brl(MIN_DEAL_FEE)}).</li>
         <li>Negociar ou pagar por fora da Influ é proibido: o chat avisa e, na {MAX_STRIKES}ª advertência, bloqueia.</li>
         <li>Publi tem que ser identificada como publicidade (#publi), como manda o CONAR.</li>
         <li>Você pode baixar seus dados e excluir sua conta quando quiser, em Privacidade e dados.</li>
@@ -35,7 +35,7 @@ export default function TermsPage() {
 
       <h2 id="conta">2. Cadastro e conta</h2>
       <ul>
-        <li>Para usar a Influ você precisa ter <b>18 anos ou mais</b> e capacidade para assinar contratos. Quem cadastra uma marca declara ter autorização para representá-la.</li>
+        <li>Para usar a Influ você precisa ter <b>18 anos ou mais</b> e capacidade para assinar contratos. <b>Exceção:</b> criadores de conteúdo de <b>13 a 17 anos</b> podem ter conta se um responsável legal (mãe, pai ou tutor) <b>autorizar</b> pelo link que enviamos ao e-mail dele. O responsável também <b>assina junto cada contrato</b> (o menor de 16 anos é representado e o de 16 e 17 é assistido, como manda o Código Civil). Até a autorização, o perfil não aparece e não negocia. Menores de 13 anos não podem ter conta. Marcas não podem propor a menores conteúdo de bebidas alcoólicas, apostas, tabaco, armas ou adulto. Quem cadastra uma marca declara ter autorização para representá-la.</li>
         <li>Os dados do cadastro precisam ser verdadeiros e atualizados. Números de seguidores, engajamento e público são <b>informados por você</b> e você responde por eles; a Influ mostra separadamente o que foi <b>comprovado</b> dentro da plataforma.</li>
         <li>A conta é pessoal. Guarde sua senha; ações feitas com seu login são consideradas suas. Se suspeitar de uso indevido, troque a senha e nos avise.</li>
         <li>Uma pessoa ou empresa pode ter uma conta por papel (marca, criador ou agência).</li>
@@ -57,14 +57,14 @@ export default function TermsPage() {
       <h2 id="pagamento">5. Pagamento protegido e liberação</h2>
       <ul>
         <li>O valor depositado pela marca fica retido até a aprovação da entrega, a liberação automática ou a decisão de uma disputa.</li>
-        <li>Valores liberados ficam no saldo da carteira e podem ser sacados para uma conta de mesma titularidade.</li>
+        <li>Valores liberados ficam no saldo da carteira e podem ser sacados por Pix para uma chave de mesma titularidade (ou do responsável legal, no caso de menores). O saque mínimo é de R$ 50,00; o primeiro saque de cada semana é grátis e os seguintes na mesma semana têm tarifa de R$ 2,00.</li>
         <li>Se a parceria for cancelada antes da execução, o valor depositado volta para a marca, descontadas apenas taxas de meios de pagamento quando houver.</li>
         <li>Pagamentos podem ser processados por empresas parceiras de pagamento, que têm seus próprios termos. Enquanto a Influ estiver em fase de demonstração, os pagamentos exibidos são <b>simulados</b> e nenhum dinheiro real é movimentado.</li>
       </ul>
 
       <h2 id="taxas">6. Taxas e serviços pagos</h2>
       <ul>
-        <li><b>Comissão por parceria concluída:</b> {FEE_PERCENT}% do valor em dinheiro, descontado no momento da liberação. O valor que o criador recebe aparece no contrato antes da assinatura.</li>
+        <li><b>Comissão por parceria concluída:</b> {FEE_PERCENT}% do valor em dinheiro, com mínimo de {brl(MIN_DEAL_FEE)} por parceria, descontado no momento da liberação. O valor que o criador recebe aparece no contrato antes da assinatura.</li>
         <li><b>Agências:</b> quando o criador é gerenciado por uma agência, a parte da agência é a porcentagem que <b>criador e agência aceitaram</b> na plataforma, e é separada na liberação.</li>
         <li><b>Destaque</b> (perfil ou campanha em evidência) e <b>pacotes de créditos</b> são pagos à parte, com preço mostrado antes da compra. Créditos extras não expiram.</li>
         <li>As taxas podem mudar; a mudança não atinge parcerias com contrato já assinado.</li>
@@ -100,7 +100,7 @@ export default function TermsPage() {
       <ul>
         <li>Informar dados falsos, comprar seguidores ou inflar números.</li>
         <li>Criar contas falsas, avaliações combinadas ou se passar por outra pessoa ou marca.</li>
-        <li>Divulgar produtos ou serviços ilegais, enganosos, ou proibidos para publicidade (como apostas não autorizadas, armas e medicamentos sem registro).</li>
+        <li>Divulgar produtos ou serviços ilegais, enganosos, ou proibidos para publicidade (como apostas não autorizadas, armas e medicamentos sem registro), ou propor a criadores menores de idade conteúdo impróprio para a idade.</li>
         <li>Assédio, discriminação, discurso de ódio ou conteúdo sexual envolvendo menores.</li>
         <li>Tentar acessar dados de outros usuários, burlar limites ou atacar a plataforma.</li>
       </ul>
@@ -114,7 +114,7 @@ export default function TermsPage() {
       </ul>
 
       <h2 id="encerramento">14. Suspensão e encerramento</h2>
-      <p>Você pode excluir sua conta a qualquer momento em <b>menu da sua foto → Privacidade e dados</b>, desde que não tenha parcerias em andamento nem saldo a sacar. A Influ pode suspender ou encerrar contas que violem estes Termos, avisando o motivo, sem prejuízo das parcerias já assinadas e dos valores devidos.</p>
+      <p>Você pode excluir sua conta a qualquer momento em <b>menu da sua foto → Privacidade e dados</b>, desde que não tenha parcerias em andamento nem saldo a sacar. A Influ pode, conforme a gravidade, <b>advertir</b>, <b>suspender temporariamente</b> ou <b>encerrar</b> contas que violem estes Termos, sempre avisando o motivo por e-mail, sem prejuízo das parcerias já assinadas e dos valores devidos. Durante a suspensão a conta não acessa a plataforma e o perfil não aparece.</p>
 
       <h2 id="mudancas">15. Mudanças nos Termos</h2>
       <p>Podemos atualizar estes Termos. Quando a mudança for relevante, você será avisado e precisará aceitar a nova versão no próximo acesso para continuar usando a Influ.</p>

@@ -5,12 +5,12 @@ import bcrypt from "bcryptjs";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, users, agencyProfiles, loginAttempts, influencerProfiles, brandProfiles, campaigns, offers, portfolioItems, socialAccounts, favorites } from "@/db";
 import { cleanText } from "@/lib/moderation";
 import type { SocialLinks } from "@/db/schema";
-import { createSession, destroySession, requireUser } from "@/lib/auth";
+import { createSession, destroySession, requireUser, type CurrentUser } from "@/lib/auth";
 import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS } from "@/lib/constants";
 import { saveImage } from "@/lib/media";
 import { buyBoost } from "@/lib/boosts";
@@ -29,6 +29,9 @@ import { newInviteCode } from "@/lib/agency";
 import { TERMS_VERSION } from "@/lib/legal";
 import { deleteAccount } from "@/lib/account";
 import * as PAY from "@/lib/payments";
+import { clientIp, rateLimit, safeHttpUrl } from "@/lib/security";
+import { isBlocked, blockedMessage } from "@/lib/account-status";
+import * as MOD from "@/lib/moderation-admin";
 
 export type ActionState = { error?: string; ok?: string; data?: Record<string, unknown> } | undefined;
 
@@ -56,6 +59,8 @@ const LOCK_MINUTES = 15;
 
 export async function loginAction(_: ActionState, fd: FormData): Promise<ActionState> {
   const email = str(fd, "email").toLowerCase();
+  // além do bloqueio por e-mail, um freio por IP (robô testando muitos e-mails)
+  if (!(await rateLimit(`login:ip:${await clientIp()}`, 40, 900))) return { error: "Muitas tentativas a partir desta rede. Espere alguns minutos." };
   const [attempt] = await db.select().from(loginAttempts).where(eq(loginAttempts.email, email));
   if (attempt?.lockedUntil && attempt.lockedUntil > new Date()) {
     const min = Math.ceil((+attempt.lockedUntil - Date.now()) / 60000);
@@ -70,6 +75,7 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
     return { error: lock ? `Muitas tentativas erradas. Login bloqueado por ${LOCK_MINUTES} minutos.` : "E-mail ou senha incorretos." };
   }
   if (attempt) await db.delete(loginAttempts).where(eq(loginAttempts.email, email));
+  if (isBlocked(user)) return { error: blockedMessage(user) };
   await createSession({ userId: user.id, role: user.role });
   redirect(user.role === "ADMIN" ? "/admin" : user.role === "AGENCY" ? "/agencia" : "/painel");
 }
@@ -78,6 +84,7 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
 export async function requestResetAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const email = z.string().email("Informe um e-mail válido.").parse(str(fd, "email"));
+    if (!(await rateLimit(`reset:ip:${await clientIp()}`, 10, 3600))) return { error: "Muitos pedidos. Tente de novo em uma hora." };
     await requestReset(email);
     // mesma resposta exista a conta ou não (não revelamos quem é cliente)
     return { ok: "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira sua caixa de entrada (e o spam)." };
@@ -103,7 +110,7 @@ const signupSchema = z.object({
   role: z.enum(["INFLUENCER", "BRAND", "AGENCY"]),
   name: z.string().min(2, "Informe seu nome."),
   email: z.string().email("E-mail inválido."),
-  password: z.string().min(6, "A senha precisa de pelo menos 6 caracteres."),
+  password: z.string().min(8, "A senha precisa de pelo menos 8 caracteres."),
   city: z.string().min(2, "Informe a cidade."),
   state: z.string().length(2, "Escolha o estado."),
 });
@@ -111,6 +118,7 @@ const signupSchema = z.object({
 export async function signupAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const base = signupSchema.parse(Object.fromEntries(fd));
+    if (!(await rateLimit(`signup:ip:${await clientIp()}`, 10, 3600))) return { error: "Muitos cadastros a partir desta rede. Tente de novo mais tarde." };
     if (fd.get("terms") !== "on") return { error: "Para criar a conta, aceite os Termos de Uso e a Política de Privacidade." };
     const accepted = { termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() };
     const referrer = await findReferrer(str(fd, "ref"));
@@ -126,7 +134,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
           name: base.name, role: "AGENCY", city: base.city, state: base.state, ...accepted, referredById: referrer?.id ?? null,
         }).returning();
         await tx.insert(agencyProfiles).values({
-          userId: u.id, agencyName, description: cleanText(str(fd, "description")), website: str(fd, "website") || null, inviteCode: newInviteCode(),
+          userId: u.id, agencyName, description: cleanText(str(fd, "description")), website: safeHttpUrl(str(fd, "website")), inviteCode: newInviteCode(),
         });
         return u.id;
       });
@@ -142,11 +150,17 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       const perNetwork = platforms.map((p) => ({ platform: p, followers: Number(str(fd, `followers_${p}`).replace(/\D/g, "")) }));
       if (perNetwork.some((n) => !n.followers)) return { error: "Informe os seguidores de cada rede escolhida." };
       const followers = perNetwork.reduce((a, b) => a + b.followers, 0);
+      // idade: 13+ obrigatório; de 13 a 17, dados do responsável (autoriza por e-mail)
+      const { ageFrom, checkGuardian, MIN_AGE, ADULT_AGE } = await import("@/lib/minors");
+      const birthDate = str(fd, "birthDate"); const age = ageFrom(birthDate);
+      if (age === null || age > 110) return { error: "Informe sua data de nascimento." };
+      if (age < MIN_AGE) return { error: "A Influ é para quem tem 13 anos ou mais." };
+      const guardian = age < ADULT_AGE ? checkGuardian({ name: str(fd, "guardianName"), email: str(fd, "guardianEmail"), taxId: str(fd, "guardianTaxId"), relation: str(fd, "guardianRelation") }, base.email) : {};
       const handle = "@" + (str(fd, "handle") || base.name.toLowerCase().replace(/\s/g, "")).replace(/^@/, "");
       const id = await db.transaction(async (tx) => {
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
-          name: base.name, role: "INFLUENCER", city: base.city, state: base.state, ...accepted,
+          name: base.name, role: "INFLUENCER", city: base.city, state: base.state, ...accepted, birthDate, ...guardian,
           referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0,
         }).returning();
         await tx.insert(influencerProfiles).values({
@@ -163,6 +177,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       });
       await createSession({ userId: id, role: "INFLUENCER" });
       await welcome(id, "INFLUENCER");
+      if (age < ADULT_AGE) { const { sendGuardianConsent } = await import("@/lib/minors"); await sendGuardianConsent(id); }
       await ensureReferralCode(id, base.name);
     } else {
       const budget = toCents(fd.get("monthlyBudget"));
@@ -176,7 +191,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
         }).returning();
         await tx.insert(brandProfiles).values({
           userId: u.id, companyName: str(fd, "companyName"), segment: str(fd, "segment") || "lifestyle",
-          description: str(fd, "description") || "Marca na Influ.", website: str(fd, "website") || null,
+          description: str(fd, "description") || "Marca na Influ.", website: safeHttpUrl(str(fd, "website")),
           monthlyBudget: budget, tier: brandTier(budget),
         });
         return u.id;
@@ -212,8 +227,8 @@ function socialLinks(fd: FormData): SocialLinks {
   for (const k of SOCIAL_FIELDS) {
     let v = str(fd, `social_${k}`);
     if (!v) continue;
-    if (!/^https?:\/\//.test(v)) v = "https://" + v.replace(/^@/, "");
-    out[k] = v.slice(0, 300);
+    const url = safeHttpUrl(v.replace(/^@/, ""));
+    if (url) out[k] = url;
   }
   return out;
 }
@@ -242,7 +257,7 @@ export async function updateProfileAction(_: ActionState, fd: FormData): Promise
       const budget = toCents(fd.get("monthlyBudget")) || me.brand.monthlyBudget;
       await db.update(brandProfiles).set({
         companyName: str(fd, "companyName"), segment: str(fd, "segment"), description: cleanText(str(fd, "description")),
-        website: str(fd, "website") || null, monthlyBudget: budget, tier: brandTier(budget),
+        website: safeHttpUrl(str(fd, "website")), monthlyBudget: budget, tier: brandTier(budget),
         socialLinks: socialLinks(fd), lookingFor: cleanText(str(fd, "lookingFor")) || null,
       }).where(eq(brandProfiles.id, me.brand.id));
     }
@@ -256,8 +271,7 @@ export async function addPortfolioAction(_: ActionState, fd: FormData): Promise<
     const me = await requireUser();
     if (!str(fd, "title")) return { error: "Dê um título ao trabalho." };
     const imageUrl = await saveImage(me.id, fd.get("image"));
-    let url = str(fd, "url");
-    if (url && !/^https?:\/\//.test(url)) url = "https://" + url;
+    const url = safeHttpUrl(str(fd, "url"));
     await db.insert(portfolioItems).values({
       userId: me.id, title: cleanText(str(fd, "title")), partner: str(fd, "partner") || null, url: url || null,
       imageUrl, platform: str(fd, "platform") || null, results: cleanText(str(fd, "results")) || null,
@@ -365,9 +379,10 @@ export async function saveSocialAction(_: ActionState, fd: FormData): Promise<Ac
     if (handle.length < 3) return { error: "Informe o @ da conta." };
     const followers = Number(str(fd, "followers").replace(/\D/g, ""));
     if (!followers) return { error: "Informe quantos seguidores tem nessa rede." };
-    let url = str(fd, "url");
-    if (!url) url = SOCIAL_URL[platform] + handle.slice(1);
-    if (!/^https?:\/\//.test(url)) url = "https://" + url;
+    const url = safeHttpUrl(str(fd, "url")) ?? SOCIAL_URL[platform] + handle.slice(1);
+    // conta conectada pela API: os números vêm da rede, não dá para editar à mão
+    const [cur] = await db.select({ verified: socialAccounts.verified }).from(socialAccounts).where(and(eq(socialAccounts.userId, me.id), eq(socialAccounts.platform, platform)));
+    if (cur?.verified) return { error: "Esta rede está conectada: os seguidores vêm direto dela. Use “Atualizar agora”." };
     await db.insert(socialAccounts).values({ userId: me.id, platform, handle, url, followers })
       .onConflictDoUpdate({ target: [socialAccounts.userId, socialAccounts.platform], set: { handle, url, followers, verified: false } });
     await syncFollowers(me.id);
@@ -816,6 +831,7 @@ export async function collabApplyAction(_: ActionState, fd: FormData): Promise<A
 export async function collabMessageAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const me = await requireUser();
+    if (!(await rateLimit(`chat:${me.id}`, 30, 60))) return { error: "Calma! Muitas mensagens em pouco tempo." };
     const masked = await CL.sendCollabMessage(me, str(fd, "collabId"), str(fd, "content"));
     revalidatePath(`/collabs/${str(fd, "collabId")}`);
     return masked ? { error: "Ocultamos um contato externo da sua mensagem. Combinem tudo por aqui." } : { ok: "" };
@@ -891,6 +907,7 @@ export async function chargeDealAction(_: ActionState, fd: FormData): Promise<Ac
   return guard(async () => {
     const me = await requireUser();
     const dealId = str(fd, "dealId");
+    if (!(await rateLimit(`charge:${me.id}`, 10, 600))) return { error: "Muitas cobranças em pouco tempo. Espere alguns minutos." };
     await PAY.startCharge(me, { kind: "DEPOSITO", dealId });
     revalidatePath(`/parcerias/${dealId}`);
   });
@@ -898,6 +915,7 @@ export async function chargeDealAction(_: ActionState, fd: FormData): Promise<Ac
 export async function chargeTopUpAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const me = await requireUser();
+    if (!(await rateLimit(`charge:${me.id}`, 10, 600))) return { error: "Muitas cobranças em pouco tempo. Espere alguns minutos." };
     await PAY.startCharge(me, { kind: "RECARGA", value: toCents(fd.get("amount")) });
     revalidatePath("/carteira");
   });
@@ -913,8 +931,91 @@ export async function cancelChargeAction(_: ActionState, fd: FormData): Promise<
 export async function payoutAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const me = await requireUser();
+    if (!(await rateLimit(`payout:${me.id}`, 5, 600))) return { error: "Muitos saques em pouco tempo. Espere alguns minutos." };
     await PAY.requestPayout(me, toCents(fd.get("amount")));
     revalidatePath("/carteira");
     return { ok: "Saque pedido! Avisamos assim que cair na sua conta." };
   });
+}
+
+/** "Sair de todos os aparelhos": invalida todas as sessões e entra de novo só neste */
+export async function logoutEverywhereAction() {
+  const me = await requireUser();
+  await db.update(users).set({ sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, me.id));
+  await createSession({ userId: me.id, role: me.role });
+  revalidatePath("/conta");
+}
+
+// ======================= MODERAÇÃO DE CONTAS (admin) =======================
+async function modAction(fn: (admin: CurrentUser, id: string, reason: string) => Promise<void>, fd: FormData, ok: string): Promise<ActionState> {
+  return guard(async () => {
+    const admin = await requireUser("ADMIN");
+    if (admin.role !== "ADMIN") return { error: "Apenas a equipe da Influ." };
+    await fn(admin, str(fd, "userId"), str(fd, "reason"));
+    revalidatePath(`/admin/usuarios/${str(fd, "userId")}`); revalidatePath("/admin/usuarios");
+    return { ok };
+  });
+}
+export async function warnUserAction(_: ActionState, fd: FormData) { return modAction(MOD.warn, fd, "Advertência registrada e enviada."); }
+export async function clearWarningsAction(_: ActionState, fd: FormData) { return modAction(MOD.clearWarnings, fd, "Advertências zeradas."); }
+export async function suspendUserAction(_: ActionState, fd: FormData) {
+  return modAction((a, id, r) => MOD.suspend(a, id, Number(str(fd, "days")), r), fd, "Conta suspensa.");
+}
+export async function banUserAction(_: ActionState, fd: FormData) {
+  if (str(fd, "confirm").trim().toUpperCase() !== "BANIR") return { error: "Digite BANIR para confirmar." };
+  return modAction(MOD.ban, fd, "Conta encerrada.");
+}
+export async function reactivateUserAction(_: ActionState, fd: FormData) { return modAction(MOD.reactivate, fd, "Conta reativada."); }
+export async function adminDeleteUserAction(_: ActionState, fd: FormData) {
+  if (str(fd, "confirm").trim().toUpperCase() !== "EXCLUIR") return { error: "Digite EXCLUIR para confirmar." };
+  const r = await modAction(MOD.adminDelete, fd, "Conta excluída (dados pessoais apagados).");
+  if (r?.ok) redirect("/admin/usuarios?excluida=1");
+  return r;
+}
+
+// ======================= RESPONSÁVEL LEGAL (menores) =======================
+export async function resendGuardianAction(_: ActionState, _fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    if (!(await rateLimit(`guardian:${me.id}`, 3, 3600))) return { error: "Já reenviamos algumas vezes. Tente de novo em uma hora." };
+    const { sendGuardianConsent } = await import("@/lib/minors");
+    await sendGuardianConsent(me.id);
+    return { ok: "E-mail reenviado para o seu responsável." };
+  });
+}
+/** Página pública do responsável: autoriza a conta (nome + CPF + aceite) */
+export async function guardianConsentAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    if (fd.get("accept") !== "on") return { error: "Marque a autorização para continuar." };
+    if (!(await rateLimit(`guardian-confirm:${await clientIp()}`, 10, 3600))) return { error: "Muitas tentativas. Tente de novo mais tarde." };
+    const h = await headers();
+    const { confirmConsent } = await import("@/lib/minors");
+    await confirmConsent(str(fd, "token"), str(fd, "name"), str(fd, "cpf"), `IP ${await clientIp()} · ${h.get("user-agent") ?? ""}`);
+    redirect("/responsavel/ok?tipo=conta");
+  });
+}
+export async function guardianSignAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    if (fd.get("accept") !== "on") return { error: "Marque que leu e concorda com o contrato." };
+    if (!(await rateLimit(`guardian-confirm:${await clientIp()}`, 10, 3600))) return { error: "Muitas tentativas. Tente de novo mais tarde." };
+    const h = await headers();
+    await D.guardianSign(str(fd, "token"), str(fd, "cpf"), `IP ${await clientIp()} · ${h.get("user-agent") ?? ""}`);
+    redirect("/responsavel/ok?tipo=contrato");
+  });
+}
+
+// ======================= REDES CONECTADAS (OAuth) =======================
+export async function syncSocialNowAction(fd: FormData) {
+  const me = await requireUser("INFLUENCER");
+  if (!(await rateLimit(`social-sync:${me.id}`, 6, 3600))) return;
+  const { syncAccount } = await import("@/lib/social-connect");
+  const [row] = await db.select().from(socialAccounts).where(and(eq(socialAccounts.userId, me.id), eq(socialAccounts.platform, str(fd, "platform"))));
+  if (row) await syncAccount(row);
+  revalidatePath("/perfil/redes");
+}
+export async function disconnectSocialAction(fd: FormData) {
+  const me = await requireUser("INFLUENCER");
+  const { disconnect } = await import("@/lib/social-connect");
+  await disconnect(me.id, str(fd, "platform") as "INSTAGRAM");
+  revalidatePath("/perfil/redes");
 }

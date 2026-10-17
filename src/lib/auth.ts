@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
 import { db, users } from "@/db";
+import { isBlocked } from "./account-status";
 
 export const SESSION_COOKIE = "influ_session";
 /** Segredo que assina o login. Em produção é obrigatório e precisa ser longo. */
@@ -23,10 +24,12 @@ async function secureCookie() {
   return (await headers()).get("x-forwarded-proto") === "https";
 }
 
-export type SessionPayload = { userId: string; role: "INFLUENCER" | "BRAND" | "ADMIN" | "AGENCY" };
+export type SessionPayload = { userId: string; role: "INFLUENCER" | "BRAND" | "ADMIN" | "AGENCY"; v?: number };
 
 export async function createSession(payload: SessionPayload) {
-  const token = await new SignJWT(payload)
+  // "v" = versão da sessão do usuário: se a senha mudar, a versão sobe e os logins antigos caem
+  const [row] = await db.select({ v: users.sessionVersion }).from(users).where(eq(users.id, payload.userId));
+  const token = await new SignJWT({ ...payload, v: row?.v ?? 0 })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
@@ -61,7 +64,9 @@ export async function getCurrentUser() {
     with: { influencer: true, brand: true, agency: true },
   });
   // conta excluída a pedido: a sessão antiga não vale mais
-  return user && !user.deletedAt ? user : null;
+  // conta excluída ou senha trocada depois deste login: a sessão antiga não vale mais
+  // conta suspensa/banida também perde o acesso na hora
+  return user && !isBlocked(user) && user.sessionVersion === (s.v ?? 0) ? user : null;
 }
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 

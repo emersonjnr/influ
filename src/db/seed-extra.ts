@@ -10,7 +10,7 @@
 // ============================================================
 import { sql } from "drizzle-orm";
 import type * as Schema from "./schema";
-import { boostPrice, brandTier, canInteract, influencerTier, NICHES, PLATFORMS, FEE_PERCENT, BOOST_PLANS, barterFee } from "../lib/constants";
+import { boostPrice, brandTier, canInteract, influencerTier, NICHES, PLATFORMS, FEE_PERCENT, BOOST_PLANS, barterFee, platformFee } from "../lib/constants";
 import type { Tier } from "./schema";
 
 type DB = typeof import("./index")["db"];
@@ -206,7 +206,7 @@ export async function seedExtra(db: DB, S: typeof Schema, pass: string) {
         txRows.push({ userId: null, dealId: id, type: "TAXA", amount: bf, description: "Comissão Influ sobre permuta", createdAt: paidAt! });
       }
       if (status === "CONCLUIDA" && amount > 0) {
-        const fee = Math.round((amount * FEE_PERCENT) / 100);
+        const fee = platformFee(amount);
         txRows.push({ userId: inf.id, dealId: id, type: "LIBERACAO", amount: amount - fee, description: `Recebido: ${br.company}`, createdAt: completedAt! });
         txRows.push({ userId: null, dealId: id, type: "TAXA", amount: fee, description: `Comissão Influ (${FEE_PERCENT}%)`, createdAt: completedAt! });
       }

@@ -8,12 +8,15 @@
 import { NextResponse } from "next/server";
 import { registerUseByApi } from "@/lib/coupons";
 import { DealError } from "@/lib/deals";
+import { clientIp, rateLimit } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const key = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   if (!key) return NextResponse.json({ erro: "Envie a chave no cabeçalho Authorization: Bearer <chave>." }, { status: 401 });
+  if (!(await rateLimit(`cupons:${key.slice(0, 40)}`, 120, 60)) || !(await rateLimit(`cupons:ip:${await clientIp()}`, 300, 60)))
+    return NextResponse.json({ erro: "Muitas requisições. Tente de novo em um minuto." }, { status: 429 });
   let body: { cupom?: string; valor?: number | string; pedido?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ erro: "JSON inválido." }, { status: 400 }); }
   const valor = Number(String(body.valor ?? "").replace(",", "."));

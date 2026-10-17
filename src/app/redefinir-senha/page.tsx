@@ -20,8 +20,8 @@ export default async function RedefinirSenha({ searchParams }: { searchParams: P
               <h1 className="text-2xl font-extrabold">Crie sua nova senha</h1>
               <p className="mt-1 text-sm text-mute">Use pelo menos 6 caracteres. Depois disso você já entra direto.</p>
               <ActionForm action={resetPasswordAction} hidden={{ token }} className="mt-5 flex flex-col gap-4">
-                <label className="field"><span>Nova senha</span><input className="input" name="password" type="password" minLength={6} required autoComplete="new-password" /></label>
-                <label className="field"><span>Repita a nova senha</span><input className="input" name="confirm" type="password" minLength={6} required autoComplete="new-password" /></label>
+                <label className="field"><span>Nova senha</span><input className="input" name="password" type="password" minLength={8} required autoComplete="new-password" /></label>
+                <label className="field"><span>Repita a nova senha</span><input className="input" name="confirm" type="password" minLength={8} required autoComplete="new-password" /></label>
                 <SubmitButton className="btn btn-vivid" pending="Salvando…">Salvar e entrar</SubmitButton>
               </ActionForm>
             </>

@@ -20,7 +20,8 @@ export async function exportMyData(userId: string) {
   const mine = or(eq(deals.brandId, userId), eq(deals.influencerId, userId));
   const [myOffers, nets, myPosts, myCampaigns, myDeals, myMessages, myTx, given, received, portfolio, myBoosts, notices, links, myCoupons, myCollabs, myPayments, myPayouts] = await Promise.all([
     u.influencer ? db.select().from(offers).where(eq(offers.influencerId, u.influencer.id)) : [],
-    db.select().from(socialAccounts).where(eq(socialAccounts.userId, userId)),
+    db.select({ rede: socialAccounts.platform, conta: socialAccounts.handle, link: socialAccounts.url, seguidores: socialAccounts.followers, verificada: socialAccounts.verified, numeros: socialAccounts.stats })
+      .from(socialAccounts).where(eq(socialAccounts.userId, userId)),
     db.select().from(posts).where(eq(posts.authorId, userId)),
     u.brand ? db.select().from(campaigns).where(eq(campaigns.brandId, u.brand.id)) : [],
     db.select().from(deals).where(mine),
@@ -95,7 +96,7 @@ export async function deleteAccount(userId: string) {
     // conta: anônima e sem login possível
     await tx.update(users).set({
       email: `excluido-${userId}@excluido.influ`, passwordHash: "!", name: "Conta excluída", avatarUrl: null, coverUrl: null,
-      phone: null, whatsappOptIn: false, referralCode: null, pixKey: null, pixKeyType: null, deletedAt: new Date(),
+      phone: null, whatsappOptIn: false, referralCode: null, pixKey: null, pixKeyType: null, deletedAt: new Date(), sessionVersion: sql`${users.sessionVersion} + 1`,
     }).where(eq(users.id, userId));
   });
 }

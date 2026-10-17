@@ -5,7 +5,9 @@ import { requireUser, userTier } from "@/lib/auth";
 import { BottomNav, SearchBox, TopLinks } from "@/components/nav";
 import { Icons } from "@/components/icons";
 import { Avatar, Medal } from "@/components/ui";
-import { logoutAction } from "@/app/actions";
+import { logoutAction, resendGuardianAction } from "@/app/actions";
+import { awaitingGuardian } from "@/lib/minors";
+import { ActionForm, SubmitButton } from "@/components/forms";
 import { brl } from "@/lib/constants";
 import { Bell } from "@/components/bell";
 import { Dropdown } from "@/components/dropdown";
@@ -37,10 +39,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-dvh pb-24 lg:pb-12">
       <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-5 px-4 lg:h-[72px]">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-5 lg:h-[72px]">
           <Link href={isAgency ? "/agencia" : "/painel"} className="display text-[1.75rem] font-extrabold tracking-tight text-brand">influ</Link>
           {isAgency ? (
-            <nav aria-label="Agência" className="flex items-center gap-4 text-[.93rem] font-semibold text-ink-soft">
+            <nav aria-label="Agência" className="flex min-w-0 items-center gap-3 whitespace-nowrap text-[.9rem] font-semibold text-ink-soft sm:gap-4">
               <Link href="/agencia" className="hover:text-brand">Meu time</Link>
               <Link href={`/agencias/${me.id}`} className="hidden hover:text-brand sm:inline">Página da agência</Link>
               <Link href="/carteira" className="hover:text-brand">Carteira</Link>
@@ -72,7 +74,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full p-1 hover:bg-brand-soft [&::-webkit-details-marker]:hidden">
                 <Avatar name={displayName} size={36} src={me.avatarUrl} />
               </summary>
-              <div className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-line bg-white p-2 shadow-xl">
+              <div className="absolute right-0 top-12 z-50 hidden w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl [details[open]>&]:block border border-line bg-white p-2 shadow-xl">
                 <div className="flex items-center gap-2 border-b border-line p-2 pb-3">
                   <Avatar name={displayName} size={40} src={me.avatarUrl} />
                   <div className="min-w-0">
@@ -81,7 +83,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                     {isAgency && <span className="badge bg-violet-soft text-violet">Agência</span>}
                   </div>
                 </div>
-                {(isAgency ? [
+                {(me.role === "ADMIN" ? [
+                  ["/admin", "Painel da plataforma"],
+                  ["/admin/usuarios", "Contas e moderação"],
+                  ["/admin/pagamentos", "Pagamentos"],
+                  ["/admin/erros", "Erros do sistema"],
+                  ["/admin/emails", "Mensagens enviadas"],
+                  ["/conta", "Privacidade e dados"],
+                ] : isAgency ? [
                   ["/agencia", "Meu time"],
                   [`/agencias/${me.id}`, "Página pública da agência"],
                   ["/carteira", `Carteira · ${brl(me.balance)}`],
@@ -89,7 +98,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   ["/conta", "Privacidade e dados"],
                 ] : [
                   me.influencer ? [`/influenciadores/${me.id}`, "Meu perfil público"] : me.brand ? [`/marcas/${me.id}`, "Perfil da marca"] : null,
-                  me.role !== "ADMIN" ? ["/perfil", "Meu painel"] : ["/admin", "Painel da plataforma"],
+                  ["/perfil", "Meu painel"],
                   ["/anunciar", "Anunciar"],
                   ["/parcerias", "Minhas parcerias"],
                   ["/carteira", `Carteira · ${brl(me.balance)}`],
@@ -108,8 +117,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </Dropdown>
           </div>
         </div>
-        <div className="px-4 pb-3 md:hidden"><SearchBox /></div>
+        {!isAgency && <div className="px-4 pb-3 md:hidden"><SearchBox /></div>}
       </header>
+      {awaitingGuardian(me) && (
+        <div className="mx-auto mt-4 max-w-7xl px-4">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-violet-soft p-4 text-sm">
+            <span className="text-2xl" aria-hidden>🛡️</span>
+            <p className="min-w-0 flex-1 basis-60"><b>Falta a autorização do seu responsável.</b> Enviamos um e-mail para {me.guardianEmail?.replace(/^(.).*(@.*)$/, "$1***$2")}. Até ele confirmar, seu perfil não aparece para as marcas e você não consegue negociar.</p>
+            <ActionForm action={resendGuardianAction}><SubmitButton className="btn btn-sm" pending="Enviando…">Reenviar e-mail</SubmitButton></ActionForm>
+          </div>
+        </div>
+      )}
       <main className="mx-auto max-w-7xl px-4 pt-6">{children}</main>
       <footer className="mx-auto mt-12 flex max-w-7xl flex-wrap justify-center gap-x-5 gap-y-1 px-4 text-xs text-mute">
         <Link href="/termos" className="hover:text-ink">Termos de Uso</Link>
@@ -117,7 +135,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/conta" className="hover:text-ink">Meus dados</Link>
         <span>© {new Date().getFullYear()} Influ</span>
       </footer>
-      {!isAgency && <BottomNav role={me.role} pending={pending} avatar={<Avatar name={displayName} size={24} src={me.avatarUrl} />} />}
+      {!isAgency && me.role !== "ADMIN" && <BottomNav role={me.role} pending={pending} avatar={<Avatar name={displayName} size={24} src={me.avatarUrl} />} />}
     </div>
   );
 }

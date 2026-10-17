@@ -29,8 +29,8 @@ export default function PrivacyPage() {
 
       <h2 id="coletamos">2. Que dados coletamos</h2>
       <ul>
-        <li><b>Cadastro:</b> nome, e-mail, senha (guardada de forma criptografada, nem nós conseguimos ler), cidade e estado, tipo de conta.</li>
-        <li><b>Perfil de criador:</b> @ nas redes, nichos, redes e seguidores, engajamento, informações de público, preços, serviços, portfólio, fotos.</li>
+        <li><b>Cadastro:</b> nome, e-mail, senha (guardada de forma criptografada, nem nós conseguimos ler), cidade e estado, tipo de conta e, para criadores, data de nascimento (e dados do responsável, se for menor de idade).</li>
+        <li><b>Perfil de criador:</b> @ nas redes, nichos, redes e seguidores, engajamento, informações de público, preços, serviços, portfólio, fotos. Se você <b>conectar</b> Instagram, TikTok ou YouTube, recebemos da própria rede só dados públicos da conta (nome de usuário, seguidores, número de publicações, curtidas/visualizações) e um código de acesso de leitura, guardado criptografado. Você pode desconectar quando quiser.</li>
         <li><b>Perfil de marca ou agência:</b> nome da empresa, segmento, verba mensal informada, site e redes, descrição.</li>
         <li><b>Uso da plataforma:</b> propostas, mensagens do chat das parcerias e das collabs, contratos e assinaturas (com data e hora), entregas, roteiros, resultados enviados, avaliações, publicações no feed, favoritos e seguidores.</li>
         <li><b>Financeiro:</b> CPF ou CNPJ de quem paga, chave Pix de quem saca, depósitos, liberações, saques, taxas, cupons e vendas registradas pelas marcas. Dados de cartão são digitados direto no Asaas e nunca passam pela Influ.</li>
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
       <p><b>Não vendemos dados pessoais.</b> Compartilhamos apenas o necessário com:</p>
       <ul>
         <li><b>A outra parte da parceria</b> (e a agência autorizada), para que a parceria aconteça.</li>
-        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), inteligência artificial (Groq), monitoramento de erros (Sentry, quando ativo) e pagamentos (Asaas, que recebe nome, CPF/CNPJ e e-mail de quem paga e a chave Pix de quem saca). Eles só podem usar os dados para prestar o serviço à Influ.</li>
+        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), conexão de redes sociais (Meta/Instagram, TikTok e Google/YouTube, só quando você conecta), inteligência artificial (Groq), monitoramento de erros (Sentry, quando ativo) e pagamentos (Asaas, que recebe nome, CPF/CNPJ e e-mail de quem paga e a chave Pix de quem saca). Eles só podem usar os dados para prestar o serviço à Influ.</li>
         <li><b>Autoridades</b>, quando houver obrigação legal ou ordem judicial.</li>
       </ul>
 
@@ -92,7 +92,7 @@ export default function PrivacyPage() {
       <p>Senhas criptografadas, conexão segura (HTTPS), login com bloqueio após várias tentativas erradas, links de troca de senha que valem por 1 hora e uma única vez, e acesso restrito aos dados pela equipe. Nenhum sistema é 100% seguro: se acontecer um incidente que traga risco a você, vamos avisar você e a ANPD.</p>
 
       <h2 id="menores">12. Menores de idade</h2>
-      <p>A Influ é só para maiores de 18 anos. Se soubermos que uma conta pertence a menor de idade, ela será encerrada.</p>
+      <p>Adolescentes de 13 a 17 anos podem ter conta de criador(a) somente com o <b>consentimento de um responsável legal</b> (LGPD, art. 14), dado pelo link enviado ao e-mail dele, com confirmação de nome e CPF. Guardamos nome, e-mail, CPF e parentesco do responsável, a data e o IP da autorização, e ele assina junto cada contrato. O responsável pode pedir acesso, correção ou exclusão dos dados a qualquer momento. Menores de 13 anos não podem ter conta; se soubermos de uma, ela será encerrada.</p>
 
       <h2 id="mudancas">13. Mudanças nesta Política</h2>
       <p>Se mudarmos algo relevante, avisaremos e pediremos que você aceite a nova versão no próximo acesso.</p>

@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { desc, eq, sql } from "drizzle-orm";
 import { db, users, brandProfiles, portfolioItems } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { isBlocked } from "@/lib/account-status";
 import { activeBoosts, recordClick } from "@/lib/boosts";
 import { reviewSummary } from "@/lib/reviews";
 import { favoriteIds } from "@/lib/search";
@@ -29,7 +30,7 @@ export default async function BrandPage({ params, searchParams }: { params: Prom
   const { d: boostId } = await searchParams;
   const me = await requireUser();
   const u = await db.query.users.findFirst({ where: eq(users.id, id), with: { brand: { with: { campaigns: true } } } });
-  if (!u?.brand || u.deletedAt) notFound();
+  if (!u?.brand || (isBlocked(u) && me.role !== "ADMIN")) notFound();
   const b = u.brand;
   if (me.id !== u.id) {
     await recordClick(boostId);

@@ -9,7 +9,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { topUpAction, withdrawAction, buyCreditsAction } from "@/app/actions";
 import { quotaStatus, CREDIT_PACK } from "@/lib/quota";
 import { QuotaMeter } from "@/components/quota-meter";
-import { paymentsLive, syncPending, syncPayouts, pendingCharges, recentPayouts } from "@/lib/payments";
+import { paymentsLive, syncPending, syncPayouts, pendingCharges, recentPayouts, nextPayoutFee, MIN_PAYOUT, PAYOUT_FEE } from "@/lib/payments";
 import { asaasSandbox } from "@/lib/asaas";
 import { maskPixKey } from "@/lib/br-docs";
 import { ChargeCard, TaxIdForm, PixKeyForm } from "@/components/payment-ui";
@@ -29,6 +29,7 @@ export default async function Carteira() {
   if (live) await Promise.all([syncPending(u0.id), syncPayouts(u0.id)]);
   const me = await requireUser(); // de novo: o saldo pode ter mudado com a conferência acima
   const [charges, outs] = live ? await Promise.all([pendingCharges(me.id), recentPayouts(me.id)]) : [[], []];
+  const payoutFee = live ? await nextPayoutFee(me.id) : 0;
   const txs = await db.query.transactions.findMany({ where: eq(transactions.userId, me.id), orderBy: desc(transactions.createdAt), limit: 50 });
   const [held] = await db.select({ v: sum(deals.escrowAmount) }).from(deals).where(or(eq(deals.brandId, me.id), eq(deals.influencerId, me.id)));
   const isBrand = me.role === "BRAND";
@@ -74,6 +75,9 @@ export default async function Carteira() {
             <div className="flex flex-col gap-3 border-t border-line pt-4">
               <h2 className="display text-lg font-bold">Sacar via Pix</h2>
               <PixKeyForm type={me.pixKeyType} value={me.pixKey} />
+              <p className="text-xs text-mute">Saque mínimo de {brl(MIN_PAYOUT)}. 1 saque grátis por semana; os seguintes na mesma semana custam {brl(PAYOUT_FEE)}.</p>
+              {payoutFee > 0 && <p className="rounded-xl bg-amber-50 p-2 text-xs text-amber-800">Você já sacou esta semana: este saque terá tarifa de {brl(payoutFee)}. Na segunda-feira volta a ser grátis.</p>}
+              {me.pixKey && me.balance > 0 && me.balance < MIN_PAYOUT && <p className="text-xs text-mute">Você poderá sacar quando o saldo chegar a {brl(MIN_PAYOUT)}.</p>}
               {me.pixKey && me.balance > 0 && (
                 <ActionForm action={payoutAction} className="flex gap-2">
                   <label className="sr-only" htmlFor="payout">Valor do saque (R$)</label>

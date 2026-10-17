@@ -295,6 +295,35 @@ Depois, **Redeploy**. A carteira passa a mostrar "processados pelo Asaas (ambien
 - Converse com o contador antes: neste modelo o dinheiro entra na conta da Influ e é repassado (veja README 5.19).
 - Taxas do Asaas (Pix, boleto, cartão, transferências) saem da conta da Influ.
 
+## 8.8 Conectar Instagram, TikTok e YouTube (selo ✓ verificado)
+
+O código já está pronto: cada rede aparece em **Meu painel → Redes sociais** assim que as chaves dela estiverem na Vercel.
+Em todas, o endereço de retorno (redirect) é: `https://SEU-SITE/api/social/callback/instagram` (ou `tiktok`, `youtube`).
+
+**YouTube (o mais rápido, ~15 min)**
+1. console.cloud.google.com → crie um projeto "Influ" → **APIs e serviços → Biblioteca** → ative **YouTube Data API v3**.
+2. **Tela de permissão OAuth**: tipo *Externo*, nome Influ, seu e-mail, escopo `youtube.readonly`. Em *Usuários de teste*, adicione os e-mails do piloto (até 100 sem precisar de verificação do Google).
+3. **Credenciais → Criar → ID do cliente OAuth → Aplicativo da Web**. Em *URIs de redirecionamento*, cole `https://SEU-SITE/api/social/callback/youtube`.
+4. Copie o ID e a chave secreta para `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` na Vercel → Redeploy.
+5. Para abrir para todo mundo depois: *Publicar app* e pedir a verificação do Google (pede política de privacidade, que já existe em /privacidade).
+
+**Instagram (~30 min + revisão da Meta)**
+1. developers.facebook.com → **Criar app** → tipo *Empresa* → adicione o produto **Instagram** → *API com login do Instagram*.
+2. Em *Configurar login de empresa*, cole o redirect `https://SEU-SITE/api/social/callback/instagram`.
+3. Copie *ID do app do Instagram* e *Chave secreta do app do Instagram* para `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`.
+4. Enquanto o app está em *Desenvolvimento*, só contas adicionadas como **testadores** (Funções do app → Testadores do Instagram) conseguem conectar. Ótimo para o piloto.
+5. Para qualquer criador conectar: peça **Acesso avançado** para `instagram_business_basic` na *Análise do app* (a Meta pede um vídeo mostrando o fluxo e a política de privacidade).
+6. Só funciona com conta **profissional** (Criador ou Empresa) — a tela da Influ já explica isso ao criador.
+
+**TikTok (~30 min + revisão do TikTok)**
+1. developers.tiktok.com → **Manage apps → Connect an app** → adicione **Login Kit** e os escopos `user.info.basic`, `user.info.profile`, `user.info.stats`.
+2. Em *Redirect URI*, cole `https://SEU-SITE/api/social/callback/tiktok` (precisa ser o domínio próprio verificado no TikTok).
+3. Copie *Client key* e *Client secret* para `TIKTOK_CLIENT_KEY` e `TIKTOK_CLIENT_SECRET`.
+4. Antes da aprovação, use o **Sandbox** do TikTok e adicione as contas de teste. Depois, envie para revisão.
+
+Os números de cada rede conectada se atualizam sozinhos uma vez por dia (na tarefa agendada) e com o botão "Atualizar agora".
+Os tokens ficam criptografados no banco; a Influ só pede permissão de **leitura**.
+
 ## 9. Seu dia a dia depois disso
 
 | Quero... | Faço... |

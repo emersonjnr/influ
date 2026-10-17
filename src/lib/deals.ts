@@ -15,7 +15,7 @@ import { and, eq, gte, lte, asc, sql, inArray } from "drizzle-orm";
 import { db, deals, messages, users, transactions, reviews, influencerProfiles, brandProfiles, offers } from "@/db";
 import type { Deal, Addon } from "@/db/schema";
 import { asaasEnabled } from "./asaas";
-import { RESULTS_AFTER_DAYS, BARTER_AUTO_CONFIRM_DAYS, barterFee, dealPrice, AUTO_RELEASE_DAYS, FEE_PERCENT, brl, canInteract, dateBR, PLATFORM_LABEL, MAX_STRIKES, CHAT_BLOCK_HOURS, REVIEW_CRITERIA, formatDuration, formatHours } from "./constants";
+import { RESULTS_AFTER_DAYS, BARTER_AUTO_CONFIRM_DAYS, barterFee, dealPrice, AUTO_RELEASE_DAYS, FEE_PERCENT, platformFee, MIN_DEAL_FEE, brl, canInteract, dateBR, PLATFORM_LABEL, MAX_STRIKES, CHAT_BLOCK_HOURS, REVIEW_CRITERIA, formatDuration, formatHours } from "./constants";
 import { summarizeScope, checkDelivery, moderateMessage } from "./ai";
 import { scrubContact, cleanText } from "./moderation";
 import type { CurrentUser } from "./auth";
@@ -89,6 +89,11 @@ export async function createDeal(input: {
   if (!influencer.influencer || !brand.brand) throw new DealError("Uma parceria precisa de uma marca e um influenciador.");
   if (!canInteract(influencer.influencer.tier, brand.brand.tier))
     throw new DealError("Os níveis são incompatíveis. A Influ conecta apenas níveis iguais ou vizinhos.");
+  // menor de idade sem autorização do responsável ainda não negocia
+  const { awaitingGuardian } = await import("./minors");
+  if (awaitingGuardian(influencer)) throw new DealError(influencer.id === input.me.id
+    ? "Sua conta está esperando a autorização do seu responsável. Assim que ele confirmar pelo e-mail, você pode negociar."
+    : "Este perfil ainda não está disponível para parcerias.");
   // forma de pagamento, roteiro e renovação são decisões de quem paga: a MARCA.
   // Quando o influenciador (ou a agência dele) propõe, a proposta é sempre em dinheiro e sem essas opções.
   const brandDecides = input.me.role === "BRAND";
@@ -256,19 +261,31 @@ export async function updateTerms(d: Deal, me: CurrentUser, t: { amount: number;
 }
 
 // ---------------- contrato ----------------
+/** Contratado menor de idade: identifica o responsável que assiste/representa e também assina */
+function guardianClause(u: { birthDate: string | null; guardianName: string | null; guardianRelation: string | null; guardianTaxId: string | null }) {
+  if (!u.birthDate || !u.guardianName) return "";
+  const t = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).split("-").map(Number);
+  const b = u.birthDate.split("-").map(Number);
+  const age = t[0] - b[0] - (t[1] < b[1] || (t[1] === b[1] && t[2] < b[2]) ? 1 : 0);
+  if (age >= 18) return "";
+  const cpf = u.guardianTaxId ? `***.${u.guardianTaxId.slice(3, 6)}.${u.guardianTaxId.slice(6, 9)}-**` : "";
+  return `
+O CONTRATADO é menor de idade (${age} anos) e é ${age < 16 ? "representado" : "assistido"} neste ato por ${u.guardianName} (${u.guardianRelation ?? "responsável legal"}), CPF ${cpf}, que também assina este contrato. A CONTRATANTE declara que o conteúdo pedido é adequado para um criador menor de idade (Estatuto da Criança e do Adolescente e Guia de Publicidade por Influenciadores do CONAR) e não envolve bebidas alcoólicas, apostas, tabaco, armas ou conteúdo adulto.`;
+}
+
 export async function generateContract(d: FullDeal, me: CurrentUser) {
   assertStatus(d, "NEGOCIACAO");
   const chat = await db.select().from(messages).where(eq(messages.dealId, d.id)).orderBy(asc(messages.createdAt));
   const names = { [d.influencerId]: d.influencer.name, [d.brandId]: d.brand.name };
   const history = chat.filter((m) => !m.isSystem).map((m) => `${names[m.senderId!] ?? "?"}: ${m.content}`).join("\n");
   const scope = (await summarizeScope(history, d.deliverables)) ?? d.deliverables;
-  const fee = Math.round((d.amount * FEE_PERCENT) / 100);
+  const fee = platformFee(d.amount);
 
   const text = `CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE DIVULGAÇÃO DIGITAL
 Nº ${d.id.slice(0, 8).toUpperCase()} — intermediado pela plataforma Influ
 
 CONTRATANTE (MARCA): ${d.brand.brand?.companyName ?? d.brand.name}, representada por ${d.brand.name}, e-mail ${d.brand.email}.
-CONTRATADO (INFLUENCIADOR): ${d.influencer.name} (${d.influencer.influencer?.handle ?? ""}), e-mail ${d.influencer.email}.
+CONTRATADO (INFLUENCIADOR): ${d.influencer.name} (${d.influencer.influencer?.handle ?? ""}), e-mail ${d.influencer.email}.${guardianClause(d.influencer)}
 
 CLÁUSULA 1 — OBJETO
 O CONTRATADO produzirá e publicará conteúdo de divulgação da CONTRATANTE na plataforma ${PLATFORM_LABEL[d.platform] ?? d.platform}, referente a "${d.title}".
@@ -285,7 +302,7 @@ CLÁUSULA 4 — VALOR E PAGAMENTO PROTEGIDO
 ${d.paymentType === "PERMUTA" ? "4.1. Remuneração exclusivamente em PERMUTA (ver 4.5)." : `4.1. Valor em dinheiro: ${brl(d.amount)}.
 4.2. A CONTRATANTE depositará o valor integral na Influ, que o manterá RETIDO até a conclusão da entrega.
 4.3. Após a entrega, a CONTRATANTE terá ${AUTO_RELEASE_DAYS} dias para aprovar ou contestar. Sem manifestação, o valor é liberado automaticamente.
-4.4. Do valor liberado, a Influ retém ${FEE_PERCENT}% (${brl(fee)}) a título de intermediação; o CONTRATADO recebe ${brl(d.amount - fee)}.`}${d.paymentType !== "DINHEIRO" ? `
+4.4. Do valor liberado, a Influ retém ${FEE_PERCENT}% (mínimo de ${brl(MIN_DEAL_FEE)}), ou seja ${brl(fee)}, a título de intermediação; o CONTRATADO recebe ${brl(d.amount - fee)}.`}${d.paymentType !== "DINHEIRO" ? `
 4.5. PERMUTA: a CONTRATANTE entregará ao CONTRATADO: ${d.barterDescription}. Valor de mercado declarado pelas partes: ${brl(d.barterValue)}.
 4.6. Pela intermediação da permuta, a CONTRATANTE paga à Influ, em dinheiro e no ato do aceite, ${brl(barterFee(d.barterValue))}.
 4.7. A entrega da permuta é comprovada por (a) validação, pela CONTRATANTE, do código de permuta apresentado pelo CONTRATADO, ou (b) confirmação de recebimento pelo CONTRATADO no aplicativo. Se a CONTRATANTE registrar o envio e o CONTRATADO não se manifestar em ${BARTER_AUTO_CONFIRM_DAYS} dias, o recebimento é considerado confirmado.
@@ -332,9 +349,19 @@ export async function signContract(d: Deal, me: CurrentUser, meta: string) {
     ? { brandSignedAt: now, brandSignMeta: meta }
     : isInfluencer(d, me) ? { influencerSignedAt: now, influencerSignMeta: meta } : null;
   if (!patch) throw new DealError("Apenas as partes podem assinar.");
-  const bothSigned = isBrand(d, me) ? !!d.influencerSignedAt : !!d.brandSignedAt;
+  const partiesSigned = isBrand(d, me) ? !!d.influencerSignedAt : !!d.brandSignedAt;
+  // influenciador menor de idade: depois das duas partes, falta o responsável
+  const inf = await db.query.users.findFirst({ where: eq(users.id, d.influencerId) });
+  const { isMinor, requestGuardianSignature } = await import("./minors");
+  const needGuardian = !!inf && isMinor(inf) && !d.guardianSignedAt;
+  const bothSigned = partiesSigned && !needGuardian;
   await db.update(deals).set({ ...patch, ...(bothSigned ? { status: "AGUARDANDO_PAGAMENTO" as const } : {}) }).where(eq(deals.id, d.id));
-  await systemMessage(d.id, `✍️ ${me.name} assinou o contrato.` + (bothSigned ? " Contrato assinado pelas duas partes! A marca já pode fazer o depósito protegido." : ""));
+  await systemMessage(d.id, `✍️ ${me.name} assinou o contrato.` + (bothSigned ? " Contrato assinado pelas duas partes! A marca já pode fazer o depósito protegido."
+    : partiesSigned && needGuardian ? ` Agora falta a assinatura do responsável legal de ${inf!.name.split(" ")[0]} (enviamos o link por e-mail).` : ""));
+  if (partiesSigned && needGuardian) {
+    await requestGuardianSignature(d.id);
+    return;
+  }
   if (!bothSigned) {
     await notify({
       userId: otherSide(d, me), kind: "CONTRATO", dealId: d.id, link: link(d),
@@ -346,6 +373,13 @@ export async function signContract(d: Deal, me: CurrentUser, meta: string) {
       },
     });
   } else {
+    await contractFullySigned(d);
+  }
+}
+
+/** Todas as assinaturas feitas: avisa a marca para depositar e o criador para aguardar */
+async function contractFullySigned(d: Deal) {
+  {
     await notify({
       userId: d.brandId, kind: "PAGAMENTO", dealId: d.id, link: link(d),
       title: "Contrato assinado! Faça o depósito", body: `${brl(d.amount)} ficam retidos até a entrega.`,
@@ -360,6 +394,22 @@ export async function signContract(d: Deal, me: CurrentUser, meta: string) {
       title: "Contrato assinado pelas duas partes", body: "Assim que a marca depositar, você será avisado para produzir." });
   }
 }
+
+/** O responsável legal assina pelo link do e-mail (sem precisar de conta) */
+export async function guardianSign(token: string, typedCpf: string, meta: string) {
+  const { findGuardianDeal } = await import("./minors");
+  const d = await findGuardianDeal(token);
+  if (!d) throw new DealError("Link inválido ou contrato já assinado.");
+  if (d.status !== "CONTRATO_PENDENTE") throw new DealError("Este contrato não está esperando assinatura.");
+  if (onlyDigitsLocal(typedCpf) !== d.influencer.guardianTaxId) throw new DealError("O CPF não confere com o do responsável cadastrado.");
+  const parties = !!d.brandSignedAt && !!d.influencerSignedAt;
+  await db.update(deals).set({ guardianSignedAt: new Date(), guardianSignMeta: meta.slice(0, 300), guardianSignToken: null,
+    ...(parties ? { status: "AGUARDANDO_PAGAMENTO" as const } : {}) }).where(eq(deals.id, d.id));
+  await systemMessage(d.id, `✍️ ${d.influencer.guardianName} (responsável legal) assinou o contrato.` + (parties ? " Todas as assinaturas feitas! A marca já pode fazer o depósito protegido." : ""));
+  if (parties) await contractFullySigned(d);
+  return d;
+}
+const onlyDigitsLocal = (s: string) => s.replace(/\D/g, "");
 
 // ---------------- escrow ----------------
 export async function payEscrow(d: Deal, me: CurrentUser) {
@@ -409,7 +459,7 @@ export async function submitDelivery(d: Deal, me: CurrentUser, url: string, note
   if (d.paymentType !== "DINHEIRO" && d.barterStatus !== "RECEBIDA")
     throw new DealError("Primeiro confirme o recebimento da permuta. Isso protege você: só publica depois de receber.");
   notes = cleanText(notes);
-  try { new URL(url); } catch { throw new DealError("Informe um link válido da publicação."); }
+  try { const u = new URL(url); if (u.protocol !== "https:" && u.protocol !== "http:") throw 0; } catch { throw new DealError("Informe um link válido da publicação (começando com https://)."); }
   const check = await checkDelivery(d.deliverables, d.platform, url, notes);
   const autoReleaseAt = new Date(Date.now() + AUTO_RELEASE_DAYS * 86400_000);
   await db.update(deals).set({
@@ -430,7 +480,7 @@ export async function submitDelivery(d: Deal, me: CurrentUser, url: string, note
 
 /** Libera o dinheiro retido para o influencer (descontando a taxa) */
 async function release(d: Deal, reason: string) {
-  const fee = Math.round((d.escrowAmount * FEE_PERCENT) / 100);
+  const fee = platformFee(d.escrowAmount);
   // parte da agência: % do valor total, combinada entre agência e influenciador e congelada no contrato
   const agencyCut = d.agencyId && d.agencyPct > 0 ? Math.round((d.escrowAmount * d.agencyPct) / 100) : 0;
   const net = d.escrowAmount - fee - agencyCut; // o que cai na carteira do influenciador

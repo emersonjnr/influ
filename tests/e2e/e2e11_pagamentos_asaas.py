@@ -50,7 +50,8 @@ try:
         print("cobrança Pix gerada (sem duplicar) ✓")
         # 2) aviso de pago → depósito automático, tela atualiza sozinha
         st, r = http("POST", f"{FAKE}/__pay/{pay}?webhook=1"); assert r["hook"]["status"] == 200, r
-        m.wait_for_function("!document.body.innerText.includes('Aguardando pagamento')", timeout=25000)
+        # (a CSP do site proíbe "eval", então esperamos pelo Python em vez de wait_for_function)
+        m.locator("text=Aguardando pagamento").first.wait_for(state="detached", timeout=25000)
         assert q(f"select status from deals where id='{deal}'") == "EM_EXECUCAO"
         assert q(f"select status from payments where provider_id='{pay}'") == "PAGO"
         assert q("select balance from users where email='marca@influ.app'") == "0", "crédito e débito do depósito devem se anular"
@@ -81,7 +82,12 @@ try:
         st, r = http("POST", f"{FAKE}/__transfer/{tr}?status=DONE"); assert r["hook"]["status"] == 200, r
         assert q(f"select status from payouts where id='{out_id}'") == "CONCLUIDO"; print("saque Pix concluído ✓ (validação de saque ok)")
         # 7) saque recusado pelo banco: o dinheiro volta
-        i.goto(B + "/carteira"); i.fill("input[name=amount]", "30"); i.click("button:has-text('Sacar')"); i.wait_for_selector("text=Saque pedido")
+        i.goto(B + "/carteira"); i.fill("input[name=amount]", "20"); i.click("button:has-text('Sacar')"); i.wait_for_selector("text=Saque mínimo")
+        i.wait_for_selector("text=este saque terá tarifa")  # já sacou esta semana
+        i.fill("input[name=amount]", "60"); i.click("button:has-text('Sacar')"); i.wait_for_selector("text=Saque pedido")
+        assert q("select fee from payouts order by created_at desc limit 1") == "200", "2º saque da semana deve ter tarifa"
+        st, state = http("GET", f"{FAKE}/__state"); last = list(state["transfers"].values())[-1]
+        assert abs(last["value"] - 58.0) < 0.001, last; print("2º saque da semana com tarifa de R$ 2 ✓")
         tr2 = q("select provider_id from payouts order by created_at desc limit 1")
         http("POST", f"{FAKE}/__transfer/{tr2}?status=FAILED"); time.sleep(1); i.reload()
         assert q("select balance from users where email='influencer@influ.app'") == "8000", "valor do saque recusado deve voltar"

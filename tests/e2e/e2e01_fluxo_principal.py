@@ -108,7 +108,8 @@ with sync_playwright() as pw:
 
     # cadastro novo
     n = br.new_context().new_page(); n.goto(f"{BASE}/cadastro?tipo=INFLUENCER")
-    n.fill("input[name=name]", "Teste Novo"); n.fill("input[name=email]", "teste@x.com"); n.fill("input[name=password]", "123456")
+    n.fill("input[name=name]", "Teste Novo"); n.fill("input[name=email]", "teste@x.com"); n.fill("input[name=password]", "senha123")
+    n.fill("input[name=birthDate]", "1998-05-10")
     n.fill("input[name=city]", "Joinville"); n.select_option("select[name=state]", "SC")
     n.click("label.chip:has-text('games')"); n.click("label.chip:has-text('TikTok')"); n.click("label.chip:has-text('YouTube')")
     n.fill("input[name=followers_TIKTOK]", "90000"); n.fill("input[name=followers_YOUTUBE]", "60000")

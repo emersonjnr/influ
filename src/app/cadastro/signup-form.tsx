@@ -9,6 +9,14 @@ export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRA
   const [nets, setNets] = useState<Record<string, string>>({}); // rede -> seguidores
   const followers = String(Object.values(nets).reduce((a, v) => a + (Number(v.replace(/\D/g, "")) || 0), 0));
   const [budget, setBudget] = useState("");
+  const [birth, setBirth] = useState("");
+  const age = (() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return null;
+    const [y, m, d] = birth.split("-").map(Number), t = new Date();
+    return t.getFullYear() - y - (t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d) ? 1 : 0);
+  })();
+  const minor = role === "INFLUENCER" && age !== null && age < 18;
+  const tooYoung = role === "INFLUENCER" && age !== null && age < 13;
   const tier = role === "INFLUENCER"
     ? influencerTier(Number(followers.replace(/\D/g, "")) || 0)
     : brandTier((Number(budget.replace(/\D/g, "")) || 0) * 100);
@@ -27,7 +35,7 @@ export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRA
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="field"><span>{role === "INFLUENCER" ? "Nome" : "Seu nome (responsável)"}</span><input className="input" name="name" required /></label>
         <label className="field"><span>E-mail</span><input className="input" name="email" type="email" required /></label>
-        <label className="field"><span>Senha</span><input className="input" name="password" type="password" minLength={6} required /></label>
+        <label className="field"><span>Senha</span><input className="input" name="password" type="password" minLength={8} required autoComplete="new-password" /></label>
         <div className="grid grid-cols-[1fr_5.5rem] gap-2">
           <label className="field"><span>Cidade</span><input className="input" name="city" required /></label>
           <label className="field"><span>UF</span>
@@ -41,6 +49,26 @@ export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRA
 
       {role === "INFLUENCER" ? (
         <>
+          <label className="field sm:max-w-xs"><span>Data de nascimento</span>
+            <input className="input" name="birthDate" type="date" required value={birth} onChange={(e) => setBirth(e.target.value)} max={new Date().toISOString().slice(0, 10)} />
+          </label>
+          {tooYoung && <p role="alert" className="rounded-xl bg-alert-soft p-3 text-sm text-alert">A Influ é para quem tem 13 anos ou mais (a mesma idade mínima das redes sociais).</p>}
+          {minor && !tooYoung && (
+            <fieldset className="flex flex-col gap-3 rounded-2xl border-2 border-violet/30 bg-violet-soft/40 p-4">
+              <legend className="px-1 text-sm font-bold text-violet">Responsável legal (obrigatório para menores de 18)</legend>
+              <p className="text-sm text-ink-soft">Seu responsável recebe um e-mail para autorizar a conta e também assina cada contrato com você. Até ele autorizar, seu perfil não aparece para as marcas.</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="field"><span>Nome completo do responsável</span><input className="input" name="guardianName" required autoComplete="off" /></label>
+                <label className="field"><span>Parentesco</span>
+                  <select className="input" name="guardianRelation" required defaultValue="">
+                    <option value="" disabled>—</option><option>Mãe</option><option>Pai</option><option>Tutor(a) legal</option>
+                  </select>
+                </label>
+                <label className="field"><span>E-mail do responsável</span><input className="input" name="guardianEmail" type="email" required autoComplete="off" /></label>
+                <label className="field"><span>CPF do responsável</span><input className="input" name="guardianTaxId" inputMode="numeric" required autoComplete="off" /></label>
+              </div>
+            </fieldset>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="field"><span>@ principal</span><input className="input" name="handle" placeholder="@seuperfil" /></label>
             <label className="field"><span>Engajamento (%)</span><input className="input" name="engagement" inputMode="decimal" placeholder="4,5" /></label>
@@ -107,10 +135,10 @@ export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRA
       )}
       <label className="flex items-start gap-3 text-sm text-ink-soft">
         <input type="checkbox" name="terms" required className="mt-0.5 size-5 shrink-0 accent-[var(--color-brand)]" />
-        <span>Tenho 18 anos ou mais e li e aceito os <a href="/termos" target="_blank" className="font-semibold text-brand-deep underline">Termos de Uso</a> e
+        <span>{minor ? "Sou menor de idade, meu responsável vai autorizar a conta, e" : "Tenho 18 anos ou mais e"} li e aceito os <a href="/termos" target="_blank" className="font-semibold text-brand-deep underline">Termos de Uso</a> e
           a <a href="/privacidade" target="_blank" className="font-semibold text-brand-deep underline">Política de Privacidade</a>.</span>
       </label>
-      <SubmitButton className="btn btn-vivid" pending="Criando conta…">Criar conta</SubmitButton>
+      <SubmitButton className={`btn btn-vivid ${tooYoung ? "pointer-events-none opacity-50" : ""}`} pending="Criando conta…">Criar conta</SubmitButton>
     </ActionForm>
   );
 }

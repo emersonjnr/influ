@@ -384,6 +384,50 @@ Ligado quando existe `ASAAS_API_KEY` (passo a passo no DEPLOY.md 8.7). Sem ela, 
 (o Asaas segura a parte do criador até a Influ liberar). Assim o dinheiro do criador nunca passa pela conta da Influ.
 Decidir com o contador.
 
+## 5.20 Segurança (revisão de outubro/2026)
+
+- **Cabeçalhos**: CSP (scripts só do próprio site, sem iframe de terceiros, formulários só para o próprio site), HSTS, nosniff, Referrer-Policy.
+- **Sessões**: trocar a senha ou excluir a conta derruba todos os logins antigos; em Privacidade e dados há "Sair de todos os outros aparelhos".
+- **Senhas**: mínimo de 8 caracteres; bloqueio por e-mail (5 erros) e freio por rede (40 tentativas em 15 min).
+- **Freio contra abuso** (tabela `rate_limits`): cadastro, "esqueci a senha", chat, collab, cobranças, saques, API de cupons, exportação de dados e relatório de erros.
+- **Uploads**: só JPG/PNG/WEBP de verdade (confere os bytes do arquivo, não só o nome); imagens servidas com `nosniff` e sandbox.
+- **Links**: site, redes, portfólio e entrega só aceitam `http(s)` (bloqueia `javascript:`).
+- **Tokens** (webhook, cron, seed) comparados em tempo constante; `reset` da demo bloqueado com pagamentos de produção ligados.
+- **Acesso**: toda parceria, chat, cupom, collab e vínculo de agência confere se a pessoa faz parte (testado em `e2e12_seguranca.py`).
+- **Dependências**: `npm audit` sem vulnerabilidades no que vai para produção (o aviso restante é do `drizzle-kit`, só usado no seu PC/build).
+
+**Antes de abrir para usuários reais:** tire `DEMO_MODE=1` da Vercel (ele permite zerar o banco pelo link do seed) e troque o `SEED_TOKEN`.
+
+## 5.21 Admin de verdade: contas e moderação
+
+- O admin tem menu próprio (Painel, Contas, Pagamentos, Erros, Mensagens), sem opções de marca/influencer.
+- **Contas** (`/admin/usuarios`): busca por nome, e-mail, @ ou empresa; filtros por tipo, situação e advertências.
+- Na conta: números, mensagens bloqueadas pelo anti-desvio, parcerias, histórico e a escada **advertir → suspender (1 a 90 dias) → banir**, além de reativar e excluir (LGPD).
+  Tudo pede motivo, avisa a pessoa por e-mail e fica registrado (quem, quando, por quê). Suspensa/banida não entra e some das buscas.
+
+## 5.22 Menores de idade (13 a 17 anos)
+
+- Cadastro de criador pede a data de nascimento. Menos de 13: não pode. De 13 a 17: dados do responsável (nome, e-mail, CPF, parentesco).
+- O responsável recebe um link e **autoriza a conta** (confere nome e CPF). Até lá o perfil não aparece e o menor não negocia.
+- Em **cada contrato**, depois da marca e do menor, o **responsável também assina** pelo link do e-mail. Só então vai para o depósito.
+- O contrato identifica o responsável e proíbe conteúdo impróprio (álcool, apostas, tabaco, armas, adulto). O perfil mostra o selo "Menor de idade · autorizado pelo responsável".
+
+## 5.23 Comissão mínima e regras de saque
+
+- Comissão: 10% com **mínimo de R$ 5** por parceria em dinheiro (aparece no contrato).
+- Saque: **mínimo R$ 50**; **1 saque grátis por semana**, os seguintes na mesma semana custam R$ 2 (repasse da tarifa do Asaas).
+
+## 5.24 Serviços x Campanhas
+
+- **Serviço** = o criador anuncia o que vende (preço e prazo fechados) → a **marca compra**.
+- **Campanha** = a marca anuncia o que precisa (orçamento) → o **criador se candidata**.
+- Por isso a marca vê no menu "Serviços prontos" e "Influenciadores"; o criador vê "Campanhas" e "Marcas". Cada aba do Explorar explica o que é.
+
+## 5.25 Redes sociais conectadas (selo ✓ verificado)
+
+- Instagram, TikTok e YouTube por login oficial (OAuth): seguidores confirmados pela rede, atualização diária, número travado para edição, tokens criptografados.
+- Cada rede liga sozinha quando as chaves do app dela estiverem configuradas (DEPLOY.md 8.8). Testado com redes falsas (`tests/e2e/fake_social.mjs`).
+
 ## 6. Roteiro de demo para investidor (5 minutos)
 
 1. **Página inicial** — a escada de níveis explica o conceito em 5 segundos: a padaria fala com a Lari, o banco fala com a Duda.

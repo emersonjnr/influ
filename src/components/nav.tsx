@@ -15,12 +15,26 @@ type NavProps = { role: string; pending: number };
 function TopLinksInner({ role }: { role: string }) {
   const path = usePathname();
   const tab = useSearchParams().get("tab");
-  const links = [
+  // cada tipo de conta vê só o que usa: a marca CONTRATA (serviços e criadores),
+  // o criador PROCURA TRABALHO (campanhas e marcas), o admin ADMINISTRA.
+  const ex = (t: string, isDefault = false) => path === "/explorar" && (tab === t || (!tab && isDefault));
+  const links = role === "ADMIN" ? [
+    { href: "/admin", label: "Painel", on: path === "/admin" },
+    { href: "/admin/usuarios", label: "Contas", on: path.startsWith("/admin/usuarios") },
+    { href: "/admin/pagamentos", label: "Pagamentos", on: path.startsWith("/admin/pagamentos") },
+    { href: "/admin/erros", label: "Erros", on: path.startsWith("/admin/erros") },
+    { href: "/admin/emails", label: "Mensagens", on: path.startsWith("/admin/emails") },
+  ] : role === "BRAND" ? [
     { href: "/painel", label: "Início", on: path === "/painel" },
-    { href: "/explorar?tab=servicos", label: "Serviços", on: path === "/explorar" && tab === "servicos" },
-    { href: "/explorar?tab=influenciadores", label: "Influenciadores", on: path === "/explorar" && (tab === "influenciadores" || (!tab && role !== "INFLUENCER")) },
-    { href: "/explorar?tab=marcas", label: "Marcas", on: path === "/explorar" && tab === "marcas" },
-    { href: "/explorar?tab=campanhas", label: "Campanhas", on: path === "/explorar" && (tab === "campanhas" || (!tab && role === "INFLUENCER")) },
+    { href: "/explorar?tab=servicos", label: "Serviços prontos", on: ex("servicos") },
+    { href: "/explorar?tab=influenciadores", label: "Influenciadores", on: ex("influenciadores", true) },
+    { href: "/perfil/campanhas", label: "Minhas campanhas", on: path.startsWith("/perfil/campanhas") },
+    { href: "/feed", label: "Feed", on: path === "/feed" },
+  ] : [
+    { href: "/painel", label: "Início", on: path === "/painel" },
+    { href: "/explorar?tab=campanhas", label: "Campanhas", on: ex("campanhas", true) },
+    { href: "/explorar?tab=marcas", label: "Marcas", on: ex("marcas") },
+    { href: "/collabs", label: "Collabs", on: path.startsWith("/collabs") },
     { href: "/feed", label: "Feed", on: path === "/feed" },
   ];
   return (

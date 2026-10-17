@@ -67,11 +67,11 @@ export default async function PerfilLayout({ children }: { children: React.React
           </svg>
           <span className="absolute inset-0 grid place-items-center text-sm font-bold">{pct}%</span>
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <p className="font-bold">{pct === 100 ? "Perfil completo" : "Complete seu perfil"}</p>
           <p className="text-sm text-mute">{missing.length ? `Falta: ${missing.join(", ")}.` : "Perfis completos passam mais confiança e fecham mais parcerias."}</p>
         </div>
-        <Link href="/destaque" className="btn btn-sm">Ficar em destaque</Link>
+        <Link href="/destaque" className="btn btn-sm w-full sm:w-auto">Ficar em destaque</Link>
       </section>
 
       <Tabs items={tabs} />

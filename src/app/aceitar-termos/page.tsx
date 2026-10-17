@@ -32,7 +32,7 @@ export default async function AcceptTerms() {
           <ActionForm action={acceptTermsAction} className="mt-5 flex flex-col gap-4">
             <label className="flex items-start gap-3 text-sm text-ink-soft">
               <input type="checkbox" name="terms" required className="mt-0.5 size-5 shrink-0 accent-[var(--color-brand)]" />
-              <span>Tenho 18 anos ou mais e li e aceito os Termos de Uso e a Política de Privacidade.</span>
+              <span>Li e aceito os Termos de Uso e a Política de Privacidade (e tenho 18 anos ou mais, ou a autorização do meu responsável legal).</span>
             </label>
             <SubmitButton className="btn btn-vivid" pending="Salvando…">Aceitar e continuar</SubmitButton>
           </ActionForm>
