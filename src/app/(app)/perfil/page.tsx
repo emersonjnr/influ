@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { AGE_BANDS, NICHES, SOCIAL_FIELDS, SOCIAL_LABEL, STATES } from "@/lib/constants";
 import { ActionForm, ChipGroup, SubmitButton } from "@/components/forms";
 import { ImageInput } from "@/components/image-input";
-import { updateProfileAction } from "@/app/actions";
+import { updateProfileAction, whatsappAction } from "@/app/actions";
 
 export const metadata = { title: "Meu painel" };
 
@@ -10,6 +10,7 @@ export default async function PerfilDados() {
   const me = await requireUser();
   const inf = me.influencer, br = me.brand;
   return (
+    <div className="flex flex-col gap-4">
     <ActionForm action={updateProfileAction} className="panel flex flex-col gap-6 p-5 sm:p-7">
       <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-[auto_1fr]">
         <legend className="display mb-3 text-lg font-bold">Imagens</legend>
@@ -85,5 +86,17 @@ export default async function PerfilDados() {
 
       <SubmitButton pending="Salvando…">Salvar</SubmitButton>
     </ActionForm>
+
+    {/* WhatsApp: só com número + consentimento explícito (LGPD e regras do WhatsApp) */}
+    <ActionForm action={whatsappAction} className="panel flex flex-col gap-3 p-5 sm:p-7">
+      <h2 className="display text-lg font-bold">💬 Avisos no WhatsApp</h2>
+      <p className="-mt-2 text-sm text-mute">Receba no WhatsApp os momentos importantes: nova proposta, contrato, pagamento e entrega. Seu número <b>nunca</b> aparece para marcas ou influenciadores.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[14rem_1fr] sm:items-end">
+        <label className="field"><span>Celular com DDD</span><input name="phone" inputMode="tel" className="input" placeholder="(47) 99999-1234" defaultValue={me.phone ? me.phone.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3") : ""} /></label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="optIn" defaultChecked={me.whatsappOptIn} className="size-4 accent-plum" /> Aceito receber avisos da Influ pelo WhatsApp</label>
+      </div>
+      <SubmitButton className="btn btn-ghost self-start" pending="Salvando…">Salvar WhatsApp</SubmitButton>
+    </ActionForm>
+    </div>
   );
 }

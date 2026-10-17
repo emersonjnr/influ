@@ -8,6 +8,8 @@ import { canInteract, formatDuration, formatHours, TIER_INFO } from "@/lib/const
 import { Avatar, Medal } from "@/components/ui";
 import { GenCover, ServiceCard, Stars } from "@/components/cards";
 import { HireForm } from "@/components/hire-form";
+import { QuotaMeter } from "@/components/quota-meter";
+import { quotaStatus } from "@/lib/quota";
 
 export default async function Servico({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,6 +23,7 @@ export default async function Servico({ params }: { params: Promise<{ id: string
   const reason = mine ? "Este é o seu serviço." : me.role !== "BRAND" ? "Apenas marcas contratam serviços." : !tierOk ? `Nível ${TIER_INFO[inf.tier].label} fora do alcance da sua marca (${TIER_INFO[me.brand!.tier].label}).` : !o.active ? "Serviço pausado." : undefined;
   const dur = formatDuration(o.durationSec);
   const platforms = [...new Set([o.platform, ...inf.platforms])];
+  const quota = !reason ? await quotaStatus(me) : null;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -56,7 +59,8 @@ export default async function Servico({ params }: { params: Promise<{ id: string
             </section>
           )}
 
-          <div className="mt-6">
+          <div className="mt-6 flex flex-col gap-3">
+            {quota && <QuotaMeter q={quota} role={me.role} />}
             <HireForm offerId={o.id} price={o.price} platforms={platforms} defaultPlatform={o.platform} addons={o.addons}
               canHire={!reason} reason={reason} />
           </div>

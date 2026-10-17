@@ -23,7 +23,7 @@ async function secureCookie() {
   return (await headers()).get("x-forwarded-proto") === "https";
 }
 
-export type SessionPayload = { userId: string; role: "INFLUENCER" | "BRAND" | "ADMIN" };
+export type SessionPayload = { userId: string; role: "INFLUENCER" | "BRAND" | "ADMIN" | "AGENCY" };
 
 export async function createSession(payload: SessionPayload) {
   const token = await new SignJWT(payload)
@@ -58,7 +58,7 @@ export async function getCurrentUser() {
   if (!s) return null;
   const user = await db.query.users.findFirst({
     where: eq(users.id, s.userId),
-    with: { influencer: true, brand: true },
+    with: { influencer: true, brand: true, agency: true },
   });
   return user ?? null;
 }
@@ -68,7 +68,7 @@ export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>
 export async function requireUser(role?: SessionPayload["role"]) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (role && user.role !== role && user.role !== "ADMIN") redirect("/painel");
+  if (role && user.role !== role && user.role !== "ADMIN") redirect(user.role === "AGENCY" ? "/agencia" : "/painel");
   return user;
 }
 

@@ -23,7 +23,10 @@ export default function Login() {
             <p className="mt-1 text-sm text-mute">Suas parcerias, conversas e saldo te esperando.</p>
             <ActionForm action={loginAction} className="mt-5 flex flex-col gap-4">
               <label className="field"><span>E-mail</span><input className="input" name="email" type="email" required autoComplete="email" /></label>
-              <label className="field"><span>Senha</span><input className="input" name="password" type="password" required autoComplete="current-password" /></label>
+              <label className="field">
+                <span className="flex items-center justify-between">Senha <Link href="/esqueci-senha" className="text-xs font-semibold text-plum hover:underline">Esqueci minha senha</Link></span>
+                <input className="input" name="password" type="password" required autoComplete="current-password" />
+              </label>
               <SubmitButton className="btn btn-vivid" pending="Entrando…">Entrar</SubmitButton>
             </ActionForm>
             <p className="mt-4 text-sm text-mute">Ainda não tem conta? <Link className="font-semibold text-plum underline" href="/cadastro">Criar conta</Link></p>
@@ -32,6 +35,7 @@ export default function Login() {
             <p className="font-bold">Contas de demonstração (senha influ123)</p>
             <p className="mt-1">influencer@influ.app — Lari, nível Bronze</p>
             <p>marca@influ.app — Padaria do Seu Zé, nível Bronze</p>
+            <p>agencia@influ.app — Vibe Talentos (agência)</p>
             <p>admin@influ.app — painel da plataforma</p>
           </div>
         </div>

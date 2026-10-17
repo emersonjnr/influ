@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, users, loginAttempts, influencerProfiles, brandProfiles, campaigns, offers, portfolioItems, socialAccounts, favorites } from "@/db";
+import { db, users, agencyProfiles, loginAttempts, influencerProfiles, brandProfiles, campaigns, offers, portfolioItems, socialAccounts, favorites } from "@/db";
 import { cleanText } from "@/lib/moderation";
 import type { SocialLinks } from "@/db/schema";
 import { createSession, destroySession, requireUser } from "@/lib/auth";
@@ -17,6 +17,15 @@ import { buyBoost } from "@/lib/boosts";
 import * as D from "@/lib/deals";
 import * as S from "@/lib/social";
 import { generateBriefing } from "@/lib/ai";
+import { welcome, markRead } from "@/lib/notify";
+import { requestReset, resetPassword } from "@/lib/password-reset";
+import { buyCreditPack, CREDIT_PACK } from "@/lib/quota";
+import { findReferrer, ensureReferralCode, REFERRAL_WELCOME } from "@/lib/referral";
+import * as CP from "@/lib/coupons";
+import * as CL from "@/lib/collabs";
+import { normalizePhone } from "@/lib/whatsapp";
+import * as AG from "@/lib/agency";
+import { newInviteCode } from "@/lib/agency";
 
 export type ActionState = { error?: string; ok?: string; data?: Record<string, unknown> } | undefined;
 
@@ -59,7 +68,27 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
   }
   if (attempt) await db.delete(loginAttempts).where(eq(loginAttempts.email, email));
   await createSession({ userId: user.id, role: user.role });
-  redirect(user.role === "ADMIN" ? "/admin" : "/painel");
+  redirect(user.role === "ADMIN" ? "/admin" : user.role === "AGENCY" ? "/agencia" : "/painel");
+}
+
+// ----- esqueci minha senha -----
+export async function requestResetAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const email = z.string().email("Informe um e-mail válido.").parse(str(fd, "email"));
+    await requestReset(email);
+    // mesma resposta exista a conta ou não (não revelamos quem é cliente)
+    return { ok: "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira sua caixa de entrada (e o spam)." };
+  });
+}
+
+export async function resetPasswordAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const password = str(fd, "password");
+    if (password !== str(fd, "confirm")) return { error: "As duas senhas não são iguais." };
+    const u = await resetPassword(str(fd, "token"), password);
+    await createSession({ userId: u.id, role: u.role });
+    redirect(u.role === "ADMIN" ? "/admin" : "/painel");
+  });
 }
 
 export async function logoutAction() {
@@ -68,7 +97,7 @@ export async function logoutAction() {
 }
 
 const signupSchema = z.object({
-  role: z.enum(["INFLUENCER", "BRAND"]),
+  role: z.enum(["INFLUENCER", "BRAND", "AGENCY"]),
   name: z.string().min(2, "Informe seu nome."),
   email: z.string().email("E-mail inválido."),
   password: z.string().min(6, "A senha precisa de pelo menos 6 caracteres."),
@@ -79,9 +108,28 @@ const signupSchema = z.object({
 export async function signupAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const base = signupSchema.parse(Object.fromEntries(fd));
+    const referrer = await findReferrer(str(fd, "ref"));
     const exists = await db.query.users.findFirst({ where: eq(users.email, base.email.toLowerCase()) });
     if (exists) return { error: "Já existe uma conta com esse e-mail." };
 
+    if (base.role === "AGENCY") {
+      const agencyName = cleanText(str(fd, "agencyName"));
+      if (agencyName.length < 2) return { error: "Informe o nome da agência." };
+      const id = await db.transaction(async (tx) => {
+        const [u] = await tx.insert(users).values({
+          email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
+          name: base.name, role: "AGENCY", city: base.city, state: base.state, referredById: referrer?.id ?? null,
+        }).returning();
+        await tx.insert(agencyProfiles).values({
+          userId: u.id, agencyName, description: cleanText(str(fd, "description")), website: str(fd, "website") || null, inviteCode: newInviteCode(),
+        });
+        return u.id;
+      });
+      await createSession({ userId: id, role: "AGENCY" });
+      await welcome(id, "AGENCY");
+      await ensureReferralCode(id, base.name);
+      redirect("/agencia");
+    }
     if (base.role === "INFLUENCER") {
       // seguidores informados rede por rede (campos followers_INSTAGRAM, followers_TIKTOK...)
       const niches = list(fd, "niches"), platforms = list(fd, "platforms").filter((p) => (PLATFORMS as readonly string[]).includes(p));
@@ -94,6 +142,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
           name: base.name, role: "INFLUENCER", city: base.city, state: base.state,
+          referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0,
         }).returning();
         await tx.insert(influencerProfiles).values({
           userId: u.id, handle,
@@ -108,6 +157,8 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
         return u.id;
       });
       await createSession({ userId: id, role: "INFLUENCER" });
+      await welcome(id, "INFLUENCER");
+      await ensureReferralCode(id, base.name);
     } else {
       const budget = toCents(fd.get("monthlyBudget"));
       if (!str(fd, "companyName")) return { error: "Informe o nome da empresa." };
@@ -116,6 +167,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
           name: base.name, role: "BRAND", city: base.city, state: base.state,
+          referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0,
         }).returning();
         await tx.insert(brandProfiles).values({
           userId: u.id, companyName: str(fd, "companyName"), segment: str(fd, "segment") || "lifestyle",
@@ -125,6 +177,8 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
         return u.id;
       });
       await createSession({ userId: id, role: "BRAND" });
+      await welcome(id, "BRAND");
+      await ensureReferralCode(id, base.name);
     }
     redirect("/painel");
   });
@@ -394,6 +448,19 @@ export async function toggleCampaignAction(fd: FormData) {
 }
 
 // ======================= PARCERIAS =======================
+/** Campos de pagamento: dinheiro, permuta (produto/serviço da marca) ou misto */
+function barterFields(fd: FormData) {
+  const t = str(fd, "paymentType");
+  const paymentType = t === "PERMUTA" || t === "MISTO" ? t : "DINHEIRO";
+  return {
+    paymentType: paymentType as "DINHEIRO" | "PERMUTA" | "MISTO",
+    barterDescription: paymentType === "DINHEIRO" ? null : str(fd, "barterDescription"),
+    barterValue: paymentType === "DINHEIRO" ? 0 : toCents(fd.get("barterValue")),
+    // opções da parceria: aprovar roteiro antes de publicar e renovação mensal (embaixador)
+    scriptRequired: fd.get("scriptRequired") === "on",
+    recurring: fd.get("recurring") === "on",
+  };
+}
 export async function createDealAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const me = await requireUser();
@@ -402,18 +469,32 @@ export async function createDealAction(_: ActionState, fd: FormData): Promise<Ac
       me, otherUserId: str(fd, "otherUserId"), campaignId: str(fd, "campaignId") || null,
       title: str(fd, "title"), deliverables: str(fd, "deliverables"), platform: str(fd, "platform"),
       amount: toCents(fd.get("amount")), deadline: deadline ? new Date(deadline + "T23:59:00-03:00") : null,
-      message: str(fd, "message"), repeatOfId: str(fd, "repeatOfId") || null,
+      message: str(fd, "message"), repeatOfId: str(fd, "repeatOfId") || null, ...barterFields(fd),
     });
     redirect(`/parcerias/${deal.id}`);
   });
 }
 
-async function withDeal(fd: FormData, fn: (d: D.FullDeal, me: Awaited<ReturnType<typeof requireUser>>) => Promise<unknown>): Promise<ActionState> {
+/**
+ * Toda ação numa parceria passa por aqui.
+ * agency: o que a AGÊNCIA pode fazer nesta ação (se o influenciador liberou):
+ *   "negotiate" = negociar · "sign" = assinar · undefined = só o influenciador/marca.
+ * Quando a agência age, ela "veste" o influenciador (as regras são as dele), mas fica
+ * registrada como autora, e o influenciador recebe um aviso.
+ */
+async function withDeal(fd: FormData, fn: (d: D.FullDeal, me: AG.Actor) => Promise<unknown>,
+  agency?: { need: "negotiate" | "sign"; what: string }): Promise<ActionState> {
   return guard(async () => {
     const me = await requireUser();
     const d = await D.loadDeal(str(fd, "dealId"), me);
     if (!d) return { error: "Parceria não encontrada." };
-    await fn(d, me);
+    let actor: AG.Actor = me;
+    if (me.role === "AGENCY") {
+      if (!agency) return { error: "Esta ação é só do influenciador ou da marca." };
+      actor = await AG.actAs(me, d.influencerId, agency.need);
+    }
+    await fn(d, actor);
+    if (actor.actorId && agency) await AG.tellInfluencer(actor, d, agency.what);
     revalidatePath(`/parcerias/${d.id}`);
   });
 }
@@ -422,21 +503,23 @@ export async function updateTermsAction(_: ActionState, fd: FormData) {
   return withDeal(fd, (d, me) => D.updateTerms(d, me, {
     amount: toCents(fd.get("amount")), deliverables: str(fd, "deliverables"), platform: str(fd, "platform"),
     deadline: str(fd, "deadline") ? new Date(str(fd, "deadline") + "T23:59:00-03:00") : null,
-  }));
+    ...barterFields(fd),
+  }), { need: "negotiate", what: "alterou a proposta" });
 }
 export async function generateContractAction(_: ActionState, fd: FormData) {
-  return withDeal(fd, (d, me) => D.generateContract(d, me));
+  return withDeal(fd, (d, me) => D.generateContract(d, me), { need: "negotiate", what: "gerou o contrato" });
 }
 export async function signContractAction(_: ActionState, fd: FormData) {
   const h = await headers();
   const meta = `IP ${h.get("x-forwarded-for")?.split(",")[0] ?? "local"} · ${h.get("user-agent")?.slice(0, 120) ?? ""}`;
-  return withDeal(fd, (d, me) => D.signContract(d, me, meta));
+  return withDeal(fd, (d, me) => D.signContract(d, me, me.actorId ? `${meta} · assinado pela agência ${me.actorAgencyName} (usuário ${me.actorId}) com autorização do influenciador` : meta),
+    { need: "sign", what: "assinou o contrato por você" });
 }
 export async function payEscrowAction(_: ActionState, fd: FormData) {
   return withDeal(fd, (d, me) => D.payEscrow(d, me));
 }
 export async function submitDeliveryAction(_: ActionState, fd: FormData) {
-  return withDeal(fd, (d, me) => D.submitDelivery(d, me, str(fd, "url"), str(fd, "notes")));
+  return withDeal(fd, (d, me) => D.submitDelivery(d, me, str(fd, "url"), str(fd, "notes")), { need: "negotiate", what: "enviou a entrega" });
 }
 export async function approveDeliveryAction(_: ActionState, fd: FormData) {
   return withDeal(fd, (d, me) => D.approveDelivery(d, me));
@@ -448,7 +531,7 @@ export async function resolveDisputeAction(_: ActionState, fd: FormData) {
   return withDeal(fd, (d, me) => D.resolveDispute(d, me, str(fd, "winner") === "brand" ? "brand" : "influencer"));
 }
 export async function cancelDealAction(_: ActionState, fd: FormData) {
-  return withDeal(fd, (d, me) => D.cancelDeal(d, me));
+  return withDeal(fd, (d, me) => D.cancelDeal(d, me), { need: "negotiate", what: "cancelou a parceria" });
 }
 export async function reviewAction(_: ActionState, fd: FormData) {
   const criteria: Record<string, number> = {};
@@ -529,7 +612,8 @@ export async function hireOfferAction(_: ActionState, fd: FormData): Promise<Act
 }
 
 export async function answerProposalAction(_: ActionState, fd: FormData) {
-  return withDeal(fd, (d, me) => D.answerProposal(d, me, str(fd, "messageId"), str(fd, "answer") === "aceitar"));
+  return withDeal(fd, (d, me) => D.answerProposal(d, me, str(fd, "messageId"), str(fd, "answer") === "aceitar"),
+    { need: "negotiate", what: str(fd, "answer") === "aceitar" ? "aceitou uma proposta" : "recusou uma proposta" });
 }
 
 // ======================= ANUNCIAR (assistente em 3 passos) =======================
@@ -575,5 +659,179 @@ export async function anunciarAction(_: ActionState, fd: FormData): Promise<Acti
     if (fd.get("publicar") === "on") await S.createPost(me, `${title}\n\n${about}`.slice(0, 1500), imageUrl, link);
     revalidatePath("/", "layout");
     redirect(link.offerId ? `/servicos/${link.offerId}` : `/campanhas/${link.campaignId}`);
+  });
+}
+
+// ======================= NOTIFICAÇÕES =======================
+export async function markAllReadAction() {
+  const me = await requireUser();
+  await markRead(me.id);
+  revalidatePath("/notificacoes");
+}
+
+// ======================= LIMITE DIÁRIO =======================
+export async function buyCreditsAction(): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    if (me.role !== "INFLUENCER" && me.role !== "BRAND") return { error: "Disponível para influenciadores e marcas." };
+    await buyCreditPack(me);
+    revalidatePath("/carteira");
+    return { ok: `Pronto! +${CREDIT_PACK.size} ${me.role === "BRAND" ? "propostas" : "candidaturas"} na sua conta.` };
+  });
+}
+
+// ======================= AGÊNCIAS =======================
+export async function agencyInviteAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("AGENCY");
+    await AG.inviteByEmail(me, z.string().email("Informe um e-mail válido.").parse(str(fd, "email")));
+    revalidatePath("/agencia");
+    return { ok: "Convite enviado! Assim que a pessoa aceitar, ela aparece no seu time." };
+  });
+}
+export async function joinAgencyAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const ag = await AG.joinByCode(me, str(fd, "code"));
+    revalidatePath("/perfil/agencia");
+    return { ok: `Pronto! Agora você é gerenciado por ${ag.agencyName}.` };
+  });
+}
+export async function respondAgencyInviteAction(fd: FormData) {
+  const me = await requireUser("INFLUENCER");
+  await AG.respondInvite(me, str(fd, "memberId"), str(fd, "answer") === "aceitar");
+  revalidatePath("/perfil/agencia");
+}
+export async function endAgencyAction(fd: FormData) {
+  const me = await requireUser();
+  await AG.endMembership(me, str(fd, "memberId"));
+  revalidatePath(me.role === "AGENCY" ? "/agencia" : "/perfil/agencia");
+}
+
+export async function agencyPermissionsAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    await AG.setPermissions(me, { canNegotiate: fd.get("canNegotiate") === "on", canSign: fd.get("canSign") === "on" });
+    revalidatePath("/perfil/agencia");
+    return { ok: "Permissões salvas. A agência foi avisada." };
+  });
+}
+export async function proposeSplitAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await AG.proposeSplit(me, str(fd, "memberId"), Number(str(fd, "pct").replace(",", ".")));
+    revalidatePath(me.role === "AGENCY" ? "/agencia" : "/perfil/agencia");
+    return { ok: "Proposta enviada. A divisão vale quando o outro lado aceitar." };
+  });
+}
+export async function answerSplitAction(fd: FormData) {
+  const me = await requireUser();
+  await AG.answerSplit(me, str(fd, "memberId"), str(fd, "answer") === "aceitar");
+  revalidatePath(me.role === "AGENCY" ? "/agencia" : "/perfil/agencia");
+}
+
+// ======================= PERMUTA =======================
+export async function barterSentAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.markBarterSent(d, me, str(fd, "proof")));
+}
+export async function validateVoucherAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.validateVoucher(d, me, str(fd, "code")));
+}
+export async function confirmBarterAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.confirmBarter(d, me));
+}
+export async function contestBarterAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.contestBarter(d, me, str(fd, "reason")));
+}
+
+// ======================= ROTEIRO, RESULTADOS E RENOVAÇÃO =======================
+export async function scriptSubmitAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.submitScript(d, me, str(fd, "script")), { need: "negotiate", what: "enviou o roteiro" });
+}
+export async function scriptReviewAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.reviewScript(d, me, str(fd, "answer") === "aprovar", str(fd, "feedback")));
+}
+export async function metricsAction(_: ActionState, fd: FormData) {
+  const n = (k: string) => Number(str(fd, k).replace(/\D/g, "") || 0);
+  return withDeal(fd, async (d, me) => {
+    const proofUrl = await saveImage(me.id, fd.get("proof"));
+    await D.submitMetrics(d, me, { reach: n("reach"), views: n("views"), likes: n("likes"), comments: n("comments"), clicks: n("clicks"), proofUrl });
+  }, { need: "negotiate", what: "enviou os resultados" });
+}
+export async function endRecurringAction(_: ActionState, fd: FormData) {
+  return withDeal(fd, (d, me) => D.endRecurring(d, me), { need: "negotiate", what: "encerrou a renovação mensal" });
+}
+
+// ======================= CUPOM RASTREÁVEL =======================
+export async function couponCreateAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    await CP.createCoupon(me, str(fd, "dealId"), str(fd, "code"), str(fd, "benefit"));
+    revalidatePath(`/parcerias/${str(fd, "dealId")}`);
+    return { ok: "Cupom criado! O influenciador foi avisado para divulgar." };
+  });
+}
+export async function couponUseAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    await CP.registerUseManual(me, str(fd, "couponId"), toCents(fd.get("amount")), str(fd, "note"));
+    revalidatePath(`/parcerias/${str(fd, "dealId")}`);
+    return { ok: "Venda registrada." };
+  });
+}
+export async function rotateApiKeyAction(): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    await CP.rotateApiKey(me);
+    revalidatePath("/perfil/integracao");
+    return { ok: "Nova chave gerada. A anterior parou de funcionar." };
+  });
+}
+
+// ======================= COLLAB EM GRUPO =======================
+export async function collabCreateAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const date = str(fd, "eventDate");
+    const c = await CL.createCollab(me, {
+      title: str(fd, "title"), description: str(fd, "description"), deliverables: str(fd, "deliverables"),
+      platform: str(fd, "platform") || "INSTAGRAM", amountPerSlot: toCents(fd.get("amount")), slots: Number(str(fd, "slots")),
+      eventDate: date ? new Date(date + "T12:00:00-03:00") : null, local: fd.get("local") === "on",
+    });
+    redirect(`/collabs/${c.id}`);
+  });
+}
+export async function collabApplyAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const deal = await CL.applyToCollab(me, str(fd, "collabId"), str(fd, "message"));
+    redirect(`/parcerias/${deal.id}`);
+  });
+}
+export async function collabMessageAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const masked = await CL.sendCollabMessage(me, str(fd, "collabId"), str(fd, "content"));
+    revalidatePath(`/collabs/${str(fd, "collabId")}`);
+    return masked ? { error: "Ocultamos um contato externo da sua mensagem. Combinem tudo por aqui." } : { ok: "" };
+  });
+}
+export async function collabToggleAction(fd: FormData) {
+  const me = await requireUser("BRAND");
+  await CL.closeCollab(me, str(fd, "collabId"));
+  revalidatePath(`/collabs/${str(fd, "collabId")}`);
+}
+
+// ======================= WHATSAPP =======================
+export async function whatsappAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const raw = str(fd, "phone");
+    const phone = raw ? normalizePhone(raw) : null;
+    if (raw && !phone) return { error: "Número inválido. Use DDD + número, ex.: (47) 99999-1234." };
+    const optIn = fd.get("optIn") === "on" && !!phone;
+    await db.update(users).set({ phone, whatsappOptIn: optIn }).where(eq(users.id, me.id));
+    revalidatePath("/perfil");
+    return { ok: optIn ? "Pronto! Os avisos importantes também vão chegar no seu WhatsApp." : "Avisos por WhatsApp desligados." };
   });
 }

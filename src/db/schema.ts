@@ -1,7 +1,8 @@
 // ============================================================
 // INFLU — modelo de dados (Drizzle ORM + PostgreSQL)
 // Cada pgTable vira uma tabela no banco.
-// Depois de mudar este arquivo, rode: npm run db:push
+// Depois de mudar este arquivo, rode: npm run db:push (seu PC)
+// e npm run db:generate (cria a migração que a Vercel aplica no deploy)
 // Valores em dinheiro são sempre guardados em CENTAVOS (inteiros),
 // para evitar erros de arredondamento.
 // ============================================================
@@ -11,12 +12,12 @@ import {
 
 // tipo binário do Postgres (bytea) para guardar imagens dentro do próprio banco
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
 
-export const roleEnum = pgEnum("role", ["INFLUENCER", "BRAND", "ADMIN"]);
+export const roleEnum = pgEnum("role", ["INFLUENCER", "BRAND", "ADMIN", "AGENCY"]);
 
 // Níveis: marca e influencer só se enxergam no mesmo nível ou em níveis vizinhos.
 export const tierEnum = pgEnum("tier", ["BRONZE", "PRATA", "OURO", "DIAMANTE"]);
@@ -41,6 +42,8 @@ export const txTypeEnum = pgEnum("tx_type", [
   "ESTORNO",   // devolução para a marca
   "SAQUE",     // influencer retira (simulado)
   "DESTAQUE",  // compra de destaque no feed (receita da Influ)
+  "CREDITOS",  // pacote de candidaturas extras (receita da Influ)
+  "TAXA_PERMUTA", // taxa da Influ sobre uma permuta, paga em dinheiro pela marca
 ]);
 
 // O que está sendo destacado: o perfil do usuário ou uma campanha específica
@@ -64,6 +67,15 @@ export const users = pgTable("users", {
   // anti-desvio: advertências por tentar levar a negociação para fora
   strikes: integer("strikes").default(0).notNull(),
   chatBlockedUntil: timestamp("chat_blocked_until", { withTimezone: true }),
+  // candidaturas/propostas extras compradas (usadas quando o limite diário acaba; não expiram)
+  extraCredits: integer("extra_credits").default(0).notNull(),
+  // WhatsApp: só recebe se informar o número E aceitar (LGPD: consentimento explícito)
+  phone: text("phone"),
+  whatsappOptIn: boolean("whatsapp_opt_in").default(false).notNull(),
+  // Indique e ganhe
+  referralCode: text("referral_code").unique(),
+  referredById: text("referred_by_id"),
+  referralRewardedAt: timestamp("referral_rewarded_at", { withTimezone: true }), // quando quem indicou ganhou o bônus
   createdAt: createdAt(),
 });
 
@@ -99,6 +111,7 @@ export const brandProfiles = pgTable("brand_profiles", {
   description: text("description").notNull(),
   website: text("website"),
   monthlyBudget: integer("monthly_budget").notNull(), // define o nível da marca
+  apiKey: text("api_key").unique(), // chave para a loja online registrar vendas com cupom automaticamente
   tier: tierEnum("tier").notNull(),
   socialLinks: jsonb("social_links").$type<SocialLinks>().default({}).notNull(),
   lookingFor: text("looking_for"), // que tipo de influenciador a marca procura
@@ -248,6 +261,41 @@ export const deals = pgTable("deals", {
   autoReleaseAt: timestamp("auto_release_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   disputeReason: text("dispute_reason"),
+  // ---- agência: congelado quando o contrato é gerado (mudanças depois não afetam esta parceria)
+  agencyId: text("agency_id").references(() => users.id),
+  agencyPct: integer("agency_pct").default(0).notNull(),
+  // ---- forma de pagamento: DINHEIRO, PERMUTA (produto/serviço da marca) ou MISTO (os dois)
+  paymentType: text("payment_type").default("DINHEIRO").notNull(),
+  barterDescription: text("barter_description"),          // o que a marca entrega (ex.: "jantar para 2 + sobremesa")
+  barterValue: integer("barter_value").default(0).notNull(), // valor declarado da permuta (centavos)
+  barterFee: integer("barter_fee").default(0).notNull(),     // taxa da Influ sobre a permuta, cobrada em dinheiro da marca
+  barterStatus: text("barter_status"),        // PENDENTE → ENVIADA → RECEBIDA (ou CONTESTADA)
+  barterVoucher: text("barter_voucher"),      // código que o influenciador apresenta na loja
+  barterProof: text("barter_proof"),          // comprovante informado pela marca (rastreio, nota, foto...)
+  barterSentAt: timestamp("barter_sent_at", { withTimezone: true }),
+  barterReceivedAt: timestamp("barter_received_at", { withTimezone: true }),
+  barterConfirmedBy: text("barter_confirmed_by"), // VOUCHER (marca validou o código) ou INFLUENCER (confirmou no app)
+  // ---- aprovação de roteiro (antes de publicar)
+  scriptRequired: boolean("script_required").default(false).notNull(),
+  scriptStatus: text("script_status"),       // ENVIADO → APROVADO (ou AJUSTES)
+  scriptText: text("script_text"),
+  scriptFeedback: text("script_feedback"),
+  scriptUpdatedAt: timestamp("script_updated_at", { withTimezone: true }),
+  // ---- prova de resultado (números da publicação, pedidos 7 dias depois da entrega)
+  metricsRequestedAt: timestamp("metrics_requested_at", { withTimezone: true }),
+  metricsSubmittedAt: timestamp("metrics_submitted_at", { withTimezone: true }),
+  metricsReach: integer("metrics_reach"),
+  metricsViews: integer("metrics_views"),
+  metricsLikes: integer("metrics_likes"),
+  metricsComments: integer("metrics_comments"),
+  metricsClicks: integer("metrics_clicks"),
+  metricsProofUrl: text("metrics_proof_url"),
+  // ---- parceria recorrente (embaixador): renova todo mês até alguém encerrar
+  recurring: boolean("recurring").default(false).notNull(),
+  cycle: integer("cycle").default(1).notNull(),
+  recurringEndedAt: timestamp("recurring_ended_at", { withTimezone: true }),
+  // ---- collab em grupo
+  collabId: text("collab_id").references(() => collabs.id, { onDelete: "set null" }),
   // cases de sucesso: só aparece no feed se as DUAS partes autorizarem
   showcaseBrand: boolean("showcase_brand").default(false).notNull(),
   showcaseInfluencer: boolean("showcase_influencer").default(false).notNull(),
@@ -334,9 +382,151 @@ export const boosts = pgTable("boosts", {
 }, (t) => [index("boosts_active_idx").on(t.kind, t.endsAt)]);
 
 // ---------- relações (permitem buscar dados "aninhados") ----------
+
+// ============================================================
+// NOTIFICAÇÕES, E-MAILS E REDEFINIÇÃO DE SENHA
+// ============================================================
+
+// Avisos que aparecem no sino do app (nova proposta, pagamento retido...)
+export const notifications = pgTable("notifications", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),            // ex.: PROPOSTA, MENSAGEM, PAGAMENTO, CURTIDA
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  link: text("link"),                      // para onde o clique leva
+  dealId: text("deal_id").references(() => deals.id, { onDelete: "cascade" }),
+  count: integer("count").default(1).notNull(), // agrupa várias mensagens seguidas num aviso só
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+// Caixa de saída: todo e-mail fica registrado aqui (enviado de verdade ou simulado)
+export const emailOutbox = pgTable("email_outbox", {
+  id: id(),
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  to: text("to").notNull(),
+  subject: text("subject").notNull(),
+  html: text("html").notNull(),
+  kind: text("kind").notNull(),
+  status: text("status").notNull(),        // ENVIADO | SIMULADO | FALHOU
+  error: text("error"),
+  createdAt: createdAt(),
+}, (t) => [index("email_outbox_created_idx").on(t.createdAt)]);
+
+// "Esqueci minha senha": guardamos só o HASH do código, nunca o código em si
+export const passwordResets = pgTable("password_resets", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("password_resets_token_idx").on(t.tokenHash)]);
+
+
+// ============================================================
+// AGÊNCIAS: gerenciam vários influenciadores ("gerenciado por")
+// ============================================================
+export const agencyProfiles = pgTable("agency_profiles", {
+  id: id(),
+  userId: text("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  agencyName: text("agency_name").notNull(),
+  description: text("description").notNull().default(""),
+  website: text("website"),
+  // código que a agência compartilha; o influenciador digita para entrar no time
+  inviteCode: text("invite_code").notNull().unique(),
+  createdAt: createdAt(),
+});
+
+export const agencyMemberStatusEnum = pgEnum("agency_member_status", ["PENDENTE", "ATIVO", "ENCERRADO"]);
+
+export const agencyMembers = pgTable("agency_members", {
+  id: id(),
+  agencyId: text("agency_id").notNull().references(() => users.id, { onDelete: "cascade" }),     // usuário da agência
+  influencerId: text("influencer_id").notNull().references(() => users.id, { onDelete: "cascade" }), // usuário influenciador
+  status: agencyMemberStatusEnum("status").default("PENDENTE").notNull(),
+  invitedBy: text("invited_by").notNull(), // AGENCIA (convite por e-mail) ou INFLUENCER (usou o código)
+  // permissões que SÓ o influenciador liga/desliga
+  canNegotiate: boolean("can_negotiate").default(false).notNull(), // conversar, propor valores, gerar contrato
+  canSign: boolean("can_sign").default(false).notNull(),           // assinar o contrato em nome dele
+  // divisão: % do valor de cada parceria que vai para a agência (vale só com o "sim" dos dois)
+  splitPct: integer("split_pct"),            // combinado (null = sem divisão)
+  proposedPct: integer("proposed_pct"),      // proposta em aberto
+  proposedBy: text("proposed_by"),           // AGENCIA ou INFLUENCER
+  splitAgreedAt: timestamp("split_agreed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (t) => [
+  index("agency_members_agency_idx").on(t.agencyId),
+  // garantia no próprio banco: um influenciador só pode estar em UMA agência por vez
+  uniqueIndex("agency_members_one_active_idx").on(t.influencerId).where(sql`status <> 'ENCERRADO'`),
+]);
+
+
+// ============================================================
+// CUPONS RASTREÁVEIS: cada influenciador tem o seu (ex.: LARI10) → a marca vê quanto vendeu
+// ============================================================
+export const coupons = pgTable("coupons", {
+  id: id(),
+  brandId: text("brand_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  influencerId: text("influencer_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  dealId: text("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  code: text("code").notNull(),
+  benefit: text("benefit").notNull(), // "10% de desconto", "sobremesa grátis"...
+  active: boolean("active").default(true).notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("coupons_brand_code_idx").on(t.brandId, t.code)]);
+
+export const couponUses = pgTable("coupon_uses", {
+  id: id(),
+  couponId: text("coupon_id").notNull().references(() => coupons.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(),     // valor da venda (centavos)
+  source: text("source").notNull(),        // MANUAL (marca registrou) ou API (loja online)
+  note: text("note"),
+  createdAt: createdAt(),
+}, (t) => [index("coupon_uses_coupon_idx").on(t.couponId)]);
+
+// ============================================================
+// COLLAB EM GRUPO: uma ação com várias vagas; cada participante tem o próprio contrato
+// ============================================================
+export const collabs = pgTable("collabs", {
+  id: id(),
+  brandId: text("brand_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  deliverables: text("deliverables").notNull(),
+  platform: text("platform").notNull(),
+  amountPerSlot: integer("amount_per_slot").notNull(),
+  slots: integer("slots").notNull(),
+  tier: tierEnum("tier").notNull(),
+  eventDate: timestamp("event_date", { withTimezone: true }), // dia da ação (ex.: inauguração)
+  city: text("city"),
+  state: text("state"),
+  open: boolean("open").default(true).notNull(),
+  createdAt: createdAt(),
+});
+
+export const collabMessages = pgTable("collab_messages", {
+  id: id(),
+  collabId: text("collab_id").notNull().references(() => collabs.id, { onDelete: "cascade" }),
+  senderId: text("sender_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  content: text("content").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("collab_messages_idx").on(t.collabId, t.createdAt)]);
+
+export const agencyProfilesRelations = relations(agencyProfiles, ({ one }) => ({
+  user: one(users, { fields: [agencyProfiles.userId], references: [users.id] }),
+}));
+export const agencyMembersRelations = relations(agencyMembers, ({ one }) => ({
+  agency: one(users, { fields: [agencyMembers.agencyId], references: [users.id], relationName: "agency" }),
+  influencer: one(users, { fields: [agencyMembers.influencerId], references: [users.id], relationName: "managed" }),
+}));
 export const usersRelations = relations(users, ({ one, many }) => ({
   influencer: one(influencerProfiles, { fields: [users.id], references: [influencerProfiles.userId] }),
   brand: one(brandProfiles, { fields: [users.id], references: [brandProfiles.userId] }),
+  agency: one(agencyProfiles, { fields: [users.id], references: [agencyProfiles.userId] }),
   portfolio: many(portfolioItems),
   socialAccounts: many(socialAccounts),
   boosts: many(boosts),
@@ -382,9 +572,16 @@ export const dealsRelations = relations(deals, ({ one, many }) => ({
   influencer: one(users, { fields: [deals.influencerId], references: [users.id], relationName: "dealInfluencer" }),
   brand: one(users, { fields: [deals.brandId], references: [users.id], relationName: "dealBrand" }),
   campaign: one(campaigns, { fields: [deals.campaignId], references: [campaigns.id] }),
+  collab: one(collabs, { fields: [deals.collabId], references: [collabs.id] }),
   messages: many(messages),
   reviews: many(reviews),
 }));
+export const collabsRelations = relations(collabs, ({ one, many }) => ({
+  brand: one(users, { fields: [collabs.brandId], references: [users.id] }),
+  deals: many(deals),
+}));
+export const couponsRelations = relations(coupons, ({ many }) => ({ uses: many(couponUses) }));
+export const couponUsesRelations = relations(couponUses, ({ one }) => ({ coupon: one(coupons, { fields: [couponUses.couponId], references: [coupons.id] }) }));
 export const messagesRelations = relations(messages, ({ one }) => ({
   deal: one(deals, { fields: [messages.dealId], references: [deals.id] }),
   sender: one(users, { fields: [messages.senderId], references: [users.id] }),
@@ -405,5 +602,10 @@ export type Offer = typeof offers.$inferSelect;
 export type SocialAccount = typeof socialAccounts.$inferSelect;
 export type Boost = typeof boosts.$inferSelect;
 export type PortfolioItem = typeof portfolioItems.$inferSelect;
+export type AgencyProfile = typeof agencyProfiles.$inferSelect;
+export type AgencyMember = typeof agencyMembers.$inferSelect;
+export type Coupon = typeof coupons.$inferSelect;
+export type Collab = typeof collabs.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
 export type Tier = (typeof tierEnum.enumValues)[number];
 export type DealStatus = (typeof dealStatusEnum.enumValues)[number];

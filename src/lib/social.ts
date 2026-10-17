@@ -9,6 +9,13 @@ import { db, posts, postLikes, postComments, follows, offers, campaigns } from "
 import { cleanText } from "./moderation";
 import { DealError } from "./deals";
 import type { CurrentUser } from "./auth";
+import { notify } from "./notify";
+
+const profileHref = (u: CurrentUser) => (u.role === "BRAND" ? `/marcas/${u.id}` : `/influenciadores/${u.id}`);
+async function postAuthor(postId: string) {
+  const [p] = await db.select({ authorId: posts.authorId, text: posts.text }).from(posts).where(eq(posts.id, postId));
+  return p;
+}
 
 export async function createPost(me: CurrentUser, text: string, imageUrl: string | null, link?: { offerId?: string | null; campaignId?: string | null }) {
   const clean = cleanText(text.trim()).slice(0, 2000);
@@ -26,7 +33,7 @@ export async function deletePost(me: CurrentUser, postId: string) {
 
 /** Curtir/descurtir. Retorna o novo estado e o total. */
 export async function toggleLike(me: CurrentUser, postId: string) {
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const removed = await tx.delete(postLikes).where(and(eq(postLikes.postId, postId), eq(postLikes.userId, me.id))).returning();
     if (!removed.length) await tx.insert(postLikes).values({ postId, userId: me.id }).onConflictDoNothing();
     const delta = removed.length ? -1 : 1;
@@ -34,16 +41,28 @@ export async function toggleLike(me: CurrentUser, postId: string) {
       .where(eq(posts.id, postId)).returning({ likes: posts.likesCount });
     return { liked: !removed.length, likes: p?.likes ?? 0 };
   });
+  if (res.liked) {
+    const p = await postAuthor(postId);
+    if (p && p.authorId !== me.id)
+      await notify({ userId: p.authorId, kind: "CURTIDA", link: "/feed", group: true,
+        title: `${me.name} curtiu sua publicação`, body: p.text.slice(0, 80) });
+  }
+  return res;
 }
 
 export async function addComment(me: CurrentUser, postId: string, text: string) {
   const clean = cleanText(text.trim()).slice(0, 600);
   if (!clean) throw new DealError("Comentário vazio.");
-  return db.transaction(async (tx) => {
+  const comment = await db.transaction(async (tx) => {
     const [c] = await tx.insert(postComments).values({ postId, userId: me.id, text: clean }).returning();
     await tx.update(posts).set({ commentsCount: sql`${posts.commentsCount} + 1` }).where(eq(posts.id, postId));
     return c;
   });
+  const p = await postAuthor(postId);
+  if (p && p.authorId !== me.id)
+    await notify({ userId: p.authorId, kind: "COMENTARIO", link: "/feed", group: true,
+      title: `${me.name} comentou na sua publicação`, body: clean.slice(0, 120) });
+  return comment;
 }
 
 export async function listComments(postId: string) {
@@ -61,7 +80,10 @@ export async function sharePost(postId: string) {
 export async function toggleFollow(me: CurrentUser, targetId: string) {
   if (targetId === me.id) throw new DealError("Você não pode seguir a si mesmo.");
   const removed = await db.delete(follows).where(and(eq(follows.followerId, me.id), eq(follows.followingId, targetId))).returning();
-  if (!removed.length) await db.insert(follows).values({ followerId: me.id, followingId: targetId }).onConflictDoNothing();
+  if (!removed.length) {
+    await db.insert(follows).values({ followerId: me.id, followingId: targetId }).onConflictDoNothing();
+    await notify({ userId: targetId, kind: "SEGUIDOR", link: profileHref(me), title: `${me.name} começou a seguir você`, body: "Veja o perfil e siga de volta." });
+  }
   return !removed.length;
 }
 

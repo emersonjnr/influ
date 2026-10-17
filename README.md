@@ -39,7 +39,10 @@ npm run dev                      # abre em http://localhost:3000 e recarrega ao 
 |---|---|
 | `marca@influ.app` | José, dono da **Padaria do Seu Zé** (Bronze, Joinville) |
 | `influencer@influ.app` | **Lari Monteiro**, 8 mil seguidores (Bronze, Joinville) |
-| `admin@influ.app` | Equipe Influ — painel com métricas e disputas |
+| `agencia@influ.app` | **Vibe Talentos**, agência com 12 influenciadores no time (código `AG-VIBE26`) |
+| `admin@influ.app` | Equipe Influ — painel com métricas, gráficos e disputas |
+
+Além dessas, a demo gera **153 influenciadores, 63 marcas, 3 agências e 6 meses de histórico** (cerca de 520 parcerias), todos **fictícios** e sempre iguais a cada reset. Assim a vitrine fica cheia e os gráficos do admin têm o que mostrar.
 
 Para recomeçar a demo do zero: `npm run db:reset`.
 
@@ -166,6 +169,171 @@ Os perfis mostram a média de cada critério e os comentários.
 
 ---
 
+## 5.1 Notificações, e-mails e "esqueci minha senha"
+
+**O sino 🔔** (topo da tela) mostra quantos avisos não lidos você tem e se atualiza sozinho a cada 20 segundos. Clicar num aviso leva direto para a tela certa e marca como lido. Todos ficam em **/notificacoes**.
+
+| Momento | Quem é avisado | Sino | E-mail |
+|---|---|:-:|:-:|
+| Nova proposta / serviço contratado | a outra parte | ✅ | ✅ |
+| Nova mensagem no chat | a outra parte | ✅ (agrupa: "+3") | — |
+| Proposta aceita (contrato gerado) | quem propôs | ✅ | ✅ |
+| Uma parte assinou / as duas assinaram | a outra parte / a marca | ✅ | ✅ |
+| Depósito retido | influenciador | ✅ | ✅ |
+| Entrega enviada | marca | ✅ | ✅ |
+| Pagamento liberado | influenciador | ✅ | ✅ |
+| Contestação / disputa resolvida | as partes e os admins | ✅ | ✅ |
+| Cancelamento, avaliação, curtida, comentário, novo seguidor | o envolvido | ✅ | — |
+| Cadastro (boas-vindas) e senha alterada | a própria pessoa | ✅ | ✅ |
+
+**Por que nem tudo vai por e-mail?** E-mail demais vira spam e a pessoa para de ler. Só os momentos que envolvem **dinheiro, contrato ou uma decisão** saem por e-mail; o resto fica no sino.
+
+**Caixa de saída (admin → ✉️ E-mails enviados):** todo e-mail fica registrado com status *Enviado*, *Simulado* ou *Falhou*, e você vê a prévia exatamente como chegou. Sem configurar o Resend, tudo funciona em modo simulado. Para envio de verdade, veja o **DEPLOY.md, seção 8.1**.
+
+**Esqueci minha senha:** no login, "Esqueci minha senha" envia um link que vale 1 hora e só funciona uma vez. Na demo, o link aparece na caixa de saída do admin.
+
+> 💡 **Conceitos de segurança aplicados (bom para estudar):**
+> - o banco guarda só o *hash* do código do link (igual senha), então quem vir o banco não consegue usar o link;
+> - a resposta é a mesma exista o e-mail ou não, para ninguém descobrir quem tem conta (*enumeração de usuários*);
+> - limite de 3 pedidos por hora;
+> - o clique no aviso só redireciona para endereços internos, então ninguém usa o site para mandar pessoas para golpes (*open redirect*);
+> - o e-mail é enviado **depois** da resposta (`after()` do Next.js), então o clique não fica esperando o servidor de e-mail.
+
+## 5.2 Limite diário de candidaturas e propostas
+
+Para as marcas não receberem centenas de mensagens genéricas, cada conta pode **iniciar** um número limitado de parcerias por dia:
+
+| Quem | Grátis por dia | Pacote extra |
+|---|---|---|
+| Influenciador (candidaturas) | 5 | +5 por R$ 4,90 |
+| Marca (propostas) | 15 | +5 por R$ 4,90 |
+
+- **Não contam:** conversar numa parceria que já existe e **repetir parceria** (é cliente fiel, a gente quer incentivar).
+- O dia vira à meia-noite de Brasília. Os créditos extras não expiram e só são usados depois que a cota grátis acaba.
+- Onde aparece: um medidor de "bolinhas" nas telas de candidatura e contratação, e a compra fica na **Carteira → Candidaturas extras**. A receita entra no admin como "Pacotes de candidaturas".
+- Os números ficam em `src/lib/quota.ts` (`DAILY_LIMIT` e `CREDIT_PACK`): mude ali para testar outros valores.
+
+## 5.3 Agências ("gerenciado por")
+
+- **Cadastro:** na tela de cadastro, a opção "Sou agência" (ou o link "É agência?" na home).
+- **Como o influenciador entra no time:**
+  1. A agência convida pelo e-mail e o influenciador aceita em *Meu painel → Agência*.
+  2. Ou o influenciador digita o **código da agência** (ex.: `AG-VIBE26`) e entra direto.
+- **O que a agência vê:**
+  - painel com o time e, para cada pessoa: parcerias ativas e concluídas, quanto recebeu em 90 dias, **taxa de resposta**, **entregas no prazo**, nota e visitas ao perfil;
+  - as conversas e etapas de cada parceria, só para leitura;
+  - avisos no sino quando alguém do time recebe proposta ou pagamento.
+- **Negociar em nome do influenciador:** o influenciador decide, em *Meu painel → Agência*:
+  - **Negociar por mim:** a agência conversa no chat, aceita ou altera propostas, gera o contrato, cancela e envia a entrega;
+  - **Assinar por mim** (opcional): a agência também assina o contrato.
+
+  Tudo o que a agência faz aparece como **"Vibe Talentos (por Lari Monteiro)"**, e as mensagens dela mostram o nome de quem escreveu. O influenciador **sempre vê tudo** e recebe um aviso a cada passo. A assinatura feita pela agência registra no contrato quem assinou e com que autorização. Confirmar o recebimento de uma permuta e avaliar a marca continuam sendo só do influenciador.
+- **Divisão do valor:** qualquer um dos dois propõe a porcentagem da agência (0 a 50% do valor da parceria), e ela só vale quando o **outro aceita**. As telas mostram, num exemplo de R$ 1.000, quanto fica com o influenciador, com a agência e com a Influ.
+  - A divisão é **congelada no contrato**: mudar a porcentagem depois não afeta parcerias que já têm contrato.
+  - Na liberação do pagamento, a parte da agência cai na **carteira da agência**, e o resto na do influenciador, tudo registrado no extrato.
+  - A marca não vê a divisão, porque é um acordo interno entre a agência e o influenciador.
+- **Regras:**
+  - um influenciador só pode estar em uma agência por vez, e essa regra está garantida no próprio banco;
+  - ele pode sair quando quiser;
+  - o perfil público mostra o selo "🏢 Gerenciado por…";
+  - a agência tem uma página pública com o time dela.
+
+## 5.4 Perto de você
+
+Para influenciadores, a tela de Início mostra **"📍 Perto de você"**: campanhas e marcas da mesma cidade primeiro, depois do mesmo estado. Para os níveis **Bronze e Prata**, essa é a primeira seção da tela, porque o comércio local é o melhor primeiro cliente de quem está começando.
+
+## 5.5 Permuta (e pagamento misto)
+
+Ao propor uma parceria, dá para escolher **💵 Dinheiro**, **🎁 Permuta** (produto ou serviço da marca) ou **os dois**. Na permuta, informa-se o que a marca entrega e o **valor de mercado**, que vai para o contrato.
+
+**Como a Influ audita a permuta**, já que o produto não passa por ela:
+
+| Prova | Como funciona |
+|---|---|
+| Contrato | O contrato registra a descrição e o valor declarado (cláusulas 4.5 a 4.9), com código de integridade. |
+| Taxa em dinheiro | A marca paga à Influ 10% do valor declarado (mínimo R$ 5) no momento em que confirma a permuta. A receita da Influ não depende de o produto ser entregue. |
+| Código de permuta | O influenciador recebe um código (ex.: `PX-F3969H`) e mostra na loja; a **marca digita esse código no app**. É a prova mais forte, porque mostra que os dois se encontraram. Ideal para jantar, serviço ou experiência. |
+| Envio com comprovante | Se o produto foi enviado, a marca registra o rastreio ou a nota, e o influenciador confirma "Recebi". Sem resposta em 7 dias, o recebimento conta como confirmado (está no contrato). |
+| "Não recebi" | O influenciador contesta, a parceria vai para **disputa** com tudo anexado, e o admin decide. |
+| Ordem segura | O influenciador **só precisa publicar depois de receber**: o botão de enviar a entrega fica bloqueado até a confirmação. |
+
+Cada etapa registra **quem fez e quando**, com o tipo de confirmação: VOUCHER, INFLUENCER ou AUTOMATICO. Esse é o rastro para auditoria.
+
+> ⚠️ A permuta tem valor econômico e pode ter efeitos fiscais (para a marca e para o influenciador). A cláusula 4.9 avisa isso; vale confirmar com um contador antes de operar com clientes reais.
+
+## 5.6 Aprovação de roteiro
+
+Ao propor ou alterar uma parceria, a marca pode marcar **"📝 Aprovar roteiro antes"**. Isso vira a cláusula 2.1 do contrato. O fluxo fica assim:
+1. O influenciador envia o roteiro (texto, cenas, falas).
+2. A marca **aprova** ou **pede ajustes**, com um comentário.
+3. O botão de enviar a entrega só libera **depois da aprovação**.
+
+Tudo fica registrado no chat e no histórico. Resultado: menos retrabalho e menos disputa, porque a marca não pode contestar o que já aprovou.
+
+## 5.7 Cupom rastreável
+
+- Depois do contrato, a marca cria um cupom exclusivo do influenciador, por exemplo **LARI10** ("10% no café colonial").
+- Cada venda com o cupom é registrada de dois jeitos:
+  - **no balcão:** a marca digita o valor no cartão do cupom, dentro da parceria;
+  - **na loja online:** a loja chama a API com a chave da marca (*Meu painel → Cupons e integração*):
+    ```bash
+    curl -X POST https://SEU-SITE/api/cupons/vendas \
+      -H "Authorization: Bearer influ_xxx" -H "Content-Type: application/json" \
+      -d '{"cupom":"LARI10","valor":129.90,"pedido":"#1042"}'
+    ```
+- A parceria mostra o número de vendas, o total vendido e o **retorno** (vendas ÷ valor pago).
+- O perfil do influenciador mostra "Vendas com o cupom" no quadro **Comprovado na Influ**.
+
+## 5.8 Prova de resultado
+
+Sete dias depois da entrega, o influenciador recebe um pedido no sino, por e-mail e por WhatsApp para enviar os números da publicação (alcance, visualizações, curtidas, comentários, cliques) com o **print das estatísticas**. A marca vê o **custo por mil pessoas alcançadas** e o **custo por clique**. Isso alimenta o perfil ("Alcance médio por publi") e o admin ("Alcance comprovado").
+
+## 5.9 Parceria mensal (embaixador)
+
+A marca marca **"🔁 Parceria mensal"**, e o contrato ganha a cláusula 8-A, de renovação automática. Quando um ciclo é concluído, o próximo já é criado assinado (ciclo 2, 3…), e a marca só precisa fazer o novo depósito. Qualquer parte pode clicar em **"Encerrar renovação"**: o ciclo atual termina normalmente e não há próximo.
+
+## 5.10 Collab em grupo
+
+- A marca cria em **Início → Collab em grupo** (ou em `/collabs/nova`): nome da ação, entregas, **número de vagas**, valor por vaga e data.
+- Os criadores do nível certo veem a collab no Início e no Feed e se candidatam. Cada candidatura vira **uma parceria normal**, com contrato, depósito, entrega e pagamento individuais, e conta como 1 candidatura do dia.
+- Quem participa entra no **chat do grupo**, com a mesma proteção contra telefone e e-mail do chat da parceria.
+- Se alguém desistir, os outros seguem normalmente.
+
+## 5.11 Avisos por WhatsApp
+
+Em *Meu painel → Dados*, a pessoa informa o celular e **aceita** receber avisos. Os momentos importantes (proposta, contrato, pagamento, entrega, resultado) passam a ir também por WhatsApp. Sem a configuração da Meta, as mensagens ficam em modo simulado na caixa de saída do admin; o passo a passo está no DEPLOY.md, seção 8.2. O número nunca aparece para ninguém.
+
+## 5.12 Indique e ganhe
+
+Cada conta tem um link (*menu do avatar → Indique e ganhe*):
+- quem se cadastra por ele ganha **+5 candidaturas extras**;
+- quem indicou ganha **+10** quando o indicado **conclui a primeira parceria**. Pagar no cadastro seria convite para contas falsas.
+
+Contas de demo: o código da Lari é `LARI-DEMO`, e o da padaria é `PADARIA-DEMO`.
+
+## 5.13 Perfil do influenciador (mídia kit)
+
+O perfil virou um **mídia kit vivo**:
+- capa grande e o cardápio de serviços em lista, com foto, prazo e preço;
+- as seções Resultados, Público, Portfólio, Avaliações e Publicações;
+- uma coluna fixa com o preço inicial e os botões Contratar/Propor.
+
+O destaque é o quadro **"Comprovado na Influ"**: ele separa o que o criador **informou** (seguidores, público) do que a plataforma **registrou** (parcerias concluídas, entregas no prazo, taxa de resposta, alcance com print, vendas por cupom, marcas que voltaram). Taxas só aparecem quando há dados suficientes para não enganar ninguém.
+
+## 5.14 Analytics do admin
+
+Entrando como admin, o painel mostra:
+- receita por mês, separada por fonte (comissões, destaques e pacotes);
+- GMV por mês;
+- novos cadastros por mês (influenciadores × marcas);
+- o funil das parcerias (proposta → contrato → pagamento → concluída);
+- os nichos que mais movimentam e o volume por nível;
+- os indicadores de saúde do marketplace: comissão efetiva, ticket médio, % de marcas que recontratam, % de influenciadores que respondem, dias até concluir, **liquidez** (campanhas abertas que receberam candidatos) e influenciadores gerenciados por agências.
+
+Cada gráfico tem a dica ao passar o mouse e um "Ver em tabela". O mês atual aparece com * porque ainda não terminou.
+
+---
+
 ## 6. Roteiro de demo para investidor (5 minutos)
 
 1. **Página inicial** — a escada de níveis explica o conceito em 5 segundos: a padaria fala com a Lari, o banco fala com a Duda.
@@ -176,7 +344,9 @@ Os perfis mostram a média de cada critério e os comentários.
 5. Abra uma janela anônima como **influencer** → assine. Volte na marca → **Depositar**. O dinheiro fica retido.
 6. Influencer → **Enviar entrega** com um link. Marca → **Aprovar**. Mostre a carteira da Lari recebendo 90% e a comissão de 10% da Influ.
 7. Mostre o **destaque**: na busca da marca, os 3 primeiros cards têm o selo "Destaque". Entre como influencer → *Perfil* → *Ficar em destaque*, ative 7 dias e mostre a tabela de aparições e cliques.
-8. Entre como **admin**: receita por fonte (comissões e destaques), GMV, dinheiro sob custódia, oferta x demanda por nível, mensagens bloqueadas.
+8. Entre como **admin**: receita por mês nas três fontes, GMV crescendo, funil, recontratação e liquidez. São os números que o investidor vai perguntar. Diga que **a demo é fictícia** e que esses são os indicadores que você vai acompanhar com usuários reais.
+9. Entre como **agência** (`agencia@influ.app`): o time com os números de cada um, as permissões e a divisão combinada. Abra uma parceria de alguém que liberou "negociar" e escreva no chat: aparece do lado do influenciador, com o nome da agência. É a terceira fonte de receita (assinatura para agências) no pitch.
+10. Como **marca**, proponha uma **permuta** para a Lari ("café colonial para 2"). Depois de assinada, mostre o código de permuta na tela dela e valide esse código na tela da marca. É a resposta pronta para a pergunta "como vocês garantem a permuta?".
 
 ### Mostrar pela internet sem pagar hospedagem
 

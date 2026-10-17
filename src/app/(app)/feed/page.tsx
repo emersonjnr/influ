@@ -11,6 +11,8 @@ import { BrandTile, CampaignBanner, InfluencerTile, ServiceCard } from "@/compon
 import { PostCard } from "@/components/post-card";
 import { Composer } from "@/components/composer";
 import { FollowButton } from "@/components/follow-button";
+import { recentActivity, listOpenCollabs } from "@/lib/collabs";
+import { CollabCard } from "@/components/collab-card";
 
 export const metadata = { title: "Feed" };
 
@@ -27,6 +29,23 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
     listCampaignBanners(tier, 6),
     followingIds(me.id),
   ]);
+  // "Acontecendo agora": parcerias fechadas, em formato compacto (sem poluir o feed com anúncios)
+  const [activity, collabsOpen] = await Promise.all([recentActivity(5), listOpenCollabs(tier, 6)]);
+  const Activity = activity.length > 0 && (
+    <section className="rounded-2xl border border-line bg-white p-4">
+      <h2 className="font-extrabold">🔥 Acontecendo agora</h2>
+      <ul className="mt-2 flex flex-col gap-2">
+        {activity.map((a) => (
+          <li key={a.brandUserId}>
+            <Link href={`/marcas/${a.brandUserId}`} className="flex items-center gap-2 text-sm hover:text-brand-deep">
+              <Avatar name={a.company} src={a.avatar} size={28} />
+              <span className="min-w-0"><b>{a.company}</b> fechou {a.collab ? `uma collab com ${a.n} criadores` : a.n > 1 ? `com ${a.n} criadores` : "uma parceria"} esta semana</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   await trackShown([...brands, ...banners]);
   const nets = await networksOf(infl.slice(0, 8).map((p) => p.userId));
   const suggestions = infl.filter((p) => p.userId !== me.id && !following.has(p.userId)).slice(0, 5);
@@ -49,6 +68,11 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
         {brands.map((b) => <div key={b.id} className="w-44 shrink-0"><BrandTile b={b} /></div>)}
       </Rail>
     ),
+    2: collabsOpen.length > 0 ? (
+      <Rail title="👥 Collabs em grupo" href="/collabs">
+        {collabsOpen.map((c) => <div key={c.id} className="w-56 shrink-0"><CollabCard c={c} /></div>)}
+      </Rail>
+    ) : null,
     7: (
       <Rail title="Ofertas" href="/explorar?tab=campanhas">
         {banners.map((c) => <div key={c.id} className="w-44 shrink-0"><CampaignBanner c={c} /></div>)}
@@ -76,6 +100,7 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
 
       <div className="flex min-w-0 flex-col gap-5">
         <Composer name={name} avatarUrl={me.avatarUrl} />
+        <div className="lg:hidden">{Activity}</div>
         <nav className="flex gap-2" aria-label="Filtro do feed">
           <Link href="/feed" aria-current={!onlyFollowing ? "page" : undefined} className={`rounded-full px-4 py-1.5 text-sm font-bold ${!onlyFollowing ? "bg-brand-deep text-white" : "bg-white text-ink-soft ring-1 ring-line"}`}>Para você</Link>
           <Link href="/feed?ver=seguindo" aria-current={onlyFollowing ? "page" : undefined} className={`rounded-full px-4 py-1.5 text-sm font-bold ${onlyFollowing ? "bg-brand-deep text-white" : "bg-white text-ink-soft ring-1 ring-line"}`}>Seguindo</Link>
@@ -93,6 +118,7 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
 
       <aside className="hidden lg:block">
         <div className="sticky top-24 flex flex-col gap-4">
+          {Activity}
           <section className="rounded-2xl border border-line bg-white p-4">
             <h2 className="font-extrabold">Quem seguir</h2>
             <ul className="mt-3 flex flex-col gap-3">

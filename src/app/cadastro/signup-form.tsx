@@ -4,7 +4,7 @@ import { ActionForm, ChipGroup, SubmitButton } from "@/components/forms";
 import { signupAction } from "@/app/actions";
 import { NICHES, PLATFORMS, PLATFORM_LABEL, STATES, influencerTier, brandTier, TIER_INFO, compact } from "@/lib/constants";
 
-export function SignupForm({ initial }: { initial: "INFLUENCER" | "BRAND" }) {
+export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRAND" | "AGENCY"; referral?: string }) {
   const [role, setRole] = useState(initial);
   const [nets, setNets] = useState<Record<string, string>>({}); // rede -> seguidores
   const followers = String(Object.values(nets).reduce((a, v) => a + (Number(v.replace(/\D/g, "")) || 0), 0));
@@ -14,18 +14,18 @@ export function SignupForm({ initial }: { initial: "INFLUENCER" | "BRAND" }) {
     : brandTier((Number(budget.replace(/\D/g, "")) || 0) * 100);
 
   return (
-    <ActionForm action={signupAction} className="panel flex flex-col gap-5 p-5 sm:p-7" hidden={{ role }}>
-      <div role="radiogroup" aria-label="Tipo de conta" className="grid grid-cols-2 gap-2 rounded-full bg-bg p-1">
-        {(["BRAND", "INFLUENCER"] as const).map((r) => (
+    <ActionForm action={signupAction} className="panel flex flex-col gap-5 p-5 sm:p-7" hidden={{ role, ...(referral ? { ref: referral } : {}) }}>
+      <div role="radiogroup" aria-label="Tipo de conta" className="grid grid-cols-3 gap-1 rounded-full bg-bg p-1">
+        {(["BRAND", "INFLUENCER", "AGENCY"] as const).map((r) => (
           <button key={r} type="button" role="radio" aria-checked={role === r} onClick={() => setRole(r)}
-            className={`rounded-full py-2 text-sm font-semibold ${role === r ? "bg-ink text-white" : "text-ink-soft"}`}>
-            {r === "BRAND" ? "Sou marca" : "Sou influenciador"}
+            className={`rounded-full px-1 py-2 text-[.82rem] font-semibold sm:text-sm ${role === r ? "bg-ink text-white" : "text-ink-soft"}`}>
+            {r === "BRAND" ? "Sou marca" : r === "INFLUENCER" ? "Sou influenciador" : "Sou agência"}
           </button>
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <label className="field"><span>{role === "BRAND" ? "Seu nome (responsável)" : "Nome"}</span><input className="input" name="name" required /></label>
+        <label className="field"><span>{role === "INFLUENCER" ? "Nome" : "Seu nome (responsável)"}</span><input className="input" name="name" required /></label>
         <label className="field"><span>E-mail</span><input className="input" name="email" type="email" required /></label>
         <label className="field"><span>Senha</span><input className="input" name="password" type="password" minLength={6} required /></label>
         <div className="grid grid-cols-[1fr_5.5rem] gap-2">
@@ -71,6 +71,14 @@ export function SignupForm({ initial }: { initial: "INFLUENCER" | "BRAND" }) {
             )}
           </fieldset>
         </>
+      ) : role === "AGENCY" ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="field"><span>Nome da agência</span><input className="input" name="agencyName" required /></label>
+            <label className="field"><span>Site ou Instagram</span><input className="input" name="website" /></label>
+          </div>
+          <label className="field"><span>Sobre a agência</span><textarea className="input" name="description" placeholder="Que tipo de influenciadores vocês gerenciam, nichos, cidades." /></label>
+        </>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -85,11 +93,18 @@ export function SignupForm({ initial }: { initial: "INFLUENCER" | "BRAND" }) {
         </>
       )}
 
+      {role === "AGENCY" ? (
+        <p className="rounded-xl bg-bg px-3 py-2 text-sm text-ink-soft">
+          Depois do cadastro você recebe um <b>código da agência</b> para os seus influenciadores entrarem no time, ou pode convidá-los pelo e-mail.
+          Eles continuam negociando e recebendo normalmente; você acompanha tudo em um painel.
+        </p>
+      ) : (
       <p className="rounded-xl bg-bg px-3 py-2 text-sm text-ink-soft" aria-live="polite">
         {role === "INFLUENCER" && Number(followers) > 0 && <>Total: <b>{compact(Number(followers))} seguidores</b>. </>}
         Você entra no nível <b>{TIER_INFO[tier].label}</b> ({role === "INFLUENCER" ? TIER_INFO[tier].influencer : TIER_INFO[tier].brand})
         e vai conversar com {role === "INFLUENCER" ? "marcas" : "influenciadores"} desse nível e dos vizinhos.
       </p>
+      )}
       <SubmitButton className="btn btn-vivid" pending="Criando conta…">Criar conta</SubmitButton>
     </ActionForm>
   );

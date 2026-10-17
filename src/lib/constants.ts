@@ -152,3 +152,18 @@ export function formatHours(h: number) {
 
 /** Faixas etárias usadas no público do influenciador (gráfico e filtro) */
 export const AGE_BANDS = ["13-17", "18-24", "25-34", "35-44", "45+"];
+
+// ---------------- permuta ----------------
+export const PAYMENT_LABEL: Record<string, string> = { DINHEIRO: "Dinheiro", PERMUTA: "Permuta", MISTO: "Dinheiro + permuta" };
+export const BARTER_MIN_FEE = 500;               // taxa mínima da Influ numa permuta: R$ 5
+export const BARTER_AUTO_CONFIRM_DAYS = 7;       // marca marcou "entregue" e o influenciador não respondeu: confirma sozinho
+/** Taxa da Influ sobre a permuta (mesmo % da comissão, cobrada em dinheiro da marca no momento do acordo) */
+export const barterFee = (value: number) => (value > 0 ? Math.max(BARTER_MIN_FEE, Math.round((value * FEE_PERCENT) / 100)) : 0);
+/** Como mostrar o valor de uma parceria: "R$ 300", "Permuta R$ 200" ou "R$ 300 + permuta R$ 200" */
+export function dealPrice(d: { amount: number; paymentType?: string | null; barterValue?: number | null }) {
+  if (d.paymentType === "PERMUTA") return `Permuta ${brl(d.barterValue ?? 0)}`;
+  if (d.paymentType === "MISTO") return `${brl(d.amount)} + permuta ${brl(d.barterValue ?? 0)}`;
+  return brl(d.amount);
+}
+
+export const RESULTS_AFTER_DAYS = 7; // dias depois da entrega para pedir os números da publicação

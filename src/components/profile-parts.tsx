@@ -99,7 +99,7 @@ export function ReviewsBlock({ list, criteria, empty }: { list: ReviewRow[]; cri
         {list.slice(0, 10).map((r) => (
           <li key={r.id} className="panel p-4">
             <p className="text-sm"><span className="text-ouro">{"★".repeat(r.rating)}</span><span className="text-line">{"★".repeat(5 - r.rating)}</span>
-              <b className="ml-2">{r.author.brand?.companyName ?? r.author.name}</b> <span className="text-mute">em {r.createdAt.toLocaleDateString("pt-BR")}</span></p>
+              <b className="ml-2">{r.author.brand?.companyName ?? r.author.name}</b> <span className="text-mute">em {r.createdAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span></p>
             {r.comment && <p className="mt-1 text-ink-soft">{r.comment}</p>}
           </li>
         ))}

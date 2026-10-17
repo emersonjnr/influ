@@ -95,3 +95,32 @@ export type CampaignItem = Awaited<ReturnType<typeof listCampaignBanners>>[numbe
 export async function trackShown(items: { boostId?: string | null }[]) {
   await recordImpressions(items.map((x) => x.boostId).filter(Boolean) as string[]);
 }
+
+/**
+ * "Perto de você": campanhas e marcas da mesma cidade primeiro, depois do mesmo estado.
+ * Para quem está começando (Bronze/Prata), o comércio local é o melhor primeiro cliente:
+ * a padaria do bairro quer justamente quem fala com o bairro.
+ */
+export async function listNearby(viewerTier: Tier, city: string | null, state: string | null, limit = 12) {
+  if (!state) return { campaigns: [], brands: [], scope: null as null | "cidade" | "estado" };
+  const tiers = visibleTiers(viewerTier);
+  const sameCity = (c: string | null) => !!city && !!c && c.localeCompare(city, "pt-BR", { sensitivity: "base" }) === 0;
+  const camps = await db.select({ c: campaigns, b: brandProfiles, u: users }).from(campaigns)
+    .innerJoin(brandProfiles, eq(brandProfiles.id, campaigns.brandId)).innerJoin(users, eq(users.id, brandProfiles.userId))
+    .where(and(eq(campaigns.open, true), inArray(campaigns.tier, tiers),
+      sql`coalesce(${campaigns.state}, ${users.state}) = ${state}`))
+    .orderBy(desc(campaigns.createdAt)).limit(60);
+  const campaignsNear = camps
+    .map(({ c, b, u }) => ({ ...c, company: b.companyName, brandUserId: u.id, brandAvatar: u.avatarUrl, boostId: null as string | null, near: sameCity(c.city ?? u.city) ? 2 : 1, where: c.city ?? u.city }))
+    .sort((a, b) => b.near - a.near).slice(0, limit);
+  const brandRows = await db.select({ b: brandProfiles, u: users,
+    open: sql<number>`(select count(*)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
+    topBudget: sql<number>`(select coalesce(max(${campaigns.budget}),0)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
+  }).from(brandProfiles).innerJoin(users, eq(users.id, brandProfiles.userId))
+    .where(and(inArray(brandProfiles.tier, tiers), eq(users.state, state))).orderBy(desc(brandProfiles.rating)).limit(60);
+  const brandsNear = brandRows
+    .map(({ b, u, open, topBudget }) => ({ ...b, userId: u.id, avatarUrl: u.avatarUrl, coverUrl: u.coverUrl, city: u.city, state: u.state, openCampaigns: open, topBudget, boosted: false, boostId: null, near: sameCity(u.city) ? 2 : 1 }))
+    .sort((a, b) => b.near - a.near || b.openCampaigns - a.openCampaigns).slice(0, limit);
+  const anyCity = campaignsNear.some((c) => c.near === 2) || brandsNear.some((b) => b.near === 2);
+  return { campaigns: campaignsNear, brands: brandsNear, scope: anyCity ? "cidade" as const : "estado" as const };
+}

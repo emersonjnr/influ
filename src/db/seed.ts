@@ -8,7 +8,9 @@ import { sql, eq } from "drizzle-orm";
 export type SeedResult = { skipped: boolean; message: string };
 
 export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedResult> {
-  const { db, users, influencerProfiles, brandProfiles, offers, campaigns, deals, messages, transactions, reviews, portfolioItems, boosts, socialAccounts, favorites, posts, postLikes, postComments, follows } = await import("./index");
+  const { db, users, influencerProfiles, brandProfiles, offers, campaigns, deals, messages, transactions, reviews, portfolioItems, boosts, socialAccounts, favorites, posts, postLikes, postComments, follows, notifications } = await import("./index");
+  const Schema = await import("./schema");
+  const { seedExtra } = await import("./seed-extra");
   const { boostPrice } = await import("../lib/constants");
   const { influencerTier, brandTier } = await import("../lib/constants");
 
@@ -17,7 +19,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     const r = await db.execute(sql`select count(*)::int as n from users`);
     if ((r.rows[0] as { n: number }).n > 0) return { skipped: true, message: "Banco já tem dados, seed ignorado." };
   }
-  await db.execute(sql`TRUNCATE post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
+  await db.execute(sql`TRUNCATE coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
 
   const pass = await bcrypt.hash("influ123", 10);
   const days = (n: number) => new Date(Date.now() + n * 86400_000);
@@ -400,10 +402,49 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
   // ---------------- admin ----------------
   await db.insert(users).values({ email: "admin@influ.app", passwordHash: pass, name: "Equipe Influ", role: "ADMIN", city: "Joinville", state: "SC" });
 
+  // ---------------- demo grande: +130 influenciadores, +50 marcas, 3 agências e 6 meses de histórico ----------------
+  const extra = await seedExtra(db, Schema, pass);
+
+  // ---------------- extras da demo: códigos de indicação e a collab da padaria ----------------
+  await db.execute(sql`update users set referral_code = 'LARI-DEMO' where email = 'influencer@influ.app'`);
+  await db.execute(sql`update users set referral_code = 'PADARIA-DEMO' where email = 'marca@influ.app'`);
+  {
+    const { collabs, collabMessages } = await import("./index");
+    const [col] = await db.insert(collabs).values({
+      brandId: ze.id, title: "Sábado do café colonial", description: "Vamos reunir criadores de Joinville para mostrar a nova mesa de café colonial. Cada um grava o seu Reels e a gente faz uma foto todos juntos!",
+      deliverables: "- 1 Reels no dia\n- 3 stories ao vivo marcando @padariadoseuze\n- Divulgar o cupom de cada um", platform: "INSTAGRAM",
+      amountPerSlot: 20000, slots: 4, tier: "BRONZE", eventDate: days(9), city: "Joinville", state: "SC",
+    }).returning();
+    const team = [infUsers[1], infUsers[2]];
+    await db.insert(deals).values(team.map((t, j) => ({
+      influencerId: t.id, brandId: ze.id, createdById: t.id, collabId: col.id, title: "Sábado do café colonial (collab)",
+      deliverables: "- 1 Reels no dia\n- 3 stories ao vivo", platform: "INSTAGRAM", amount: 20000,
+      status: (j === 0 ? "EM_EXECUCAO" : "AGUARDANDO_PAGAMENTO") as "EM_EXECUCAO" | "AGUARDANDO_PAGAMENTO", contractHash: "demo", contractText: "Contrato de demonstração.",
+      paidAt: j === 0 ? days(-1) : null, escrowAmount: j === 0 ? 20000 : 0, scriptRequired: true, deadline: days(12),
+    })));
+    await db.insert(collabMessages).values([
+      { collabId: col.id, senderId: ze.id, content: "Bom dia, pessoal! A mesa fica pronta às 8h. Quem chegar 7h30 grava o pão saindo do forno 🥖", createdAt: days(-1) },
+      { collabId: col.id, senderId: team[0].id, content: "Tô dentro! Posso gravar a abertura das portas?", createdAt: days(-0.9) },
+      { collabId: col.id, senderId: team[1].id, content: "Eu chego às 8h. Vamos fazer a foto em grupo no final?", createdAt: days(-0.8) },
+    ]);
+  }
+
+  // ---------------- notificações iniciais (para o sino da demo não começar vazio) ----------------
+  const ago = (min: number) => new Date(Date.now() - min * 60000);
+  await db.insert(notifications).values([
+    { userId: lari.id, kind: "MENSAGEM", title: `Nova mensagem de ${ze.company}`, body: "Que bom, Lari! Pode sim. Queria que aparecesse a mesa do café colonial…", link: `/parcerias/${d1.id}`, dealId: d1.id, createdAt: ago(90) },
+    { userId: lari.id, kind: "CURTIDA", title: `${brandUsers[1].company} curtiu sua publicação`, body: "", link: "/feed", count: 14, createdAt: ago(180) },
+    { userId: lari.id, kind: "SEGUIDOR", title: `${brandUsers[2].company} começou a seguir você`, body: "Veja o perfil e siga de volta.", link: `/marcas/${brandUsers[2].id}`, createdAt: ago(300) },
+    { userId: lari.id, kind: "CONTA", title: "Bem-vindo à Influ! 🎉", body: "Cadastre seus serviços para aparecer na vitrine.", link: "/perfil/servicos", createdAt: ago(60 * 24 * 3), readAt: ago(60 * 24 * 3) },
+    { userId: ze.id, kind: "PROPOSTA", title: `${INF[0][0]} quer fechar uma parceria`, body: "\"Café colonial de domingo\" por R$ 300,00", link: `/parcerias/${d1.id}`, dealId: d1.id, createdAt: ago(60) },
+    { userId: ze.id, kind: "SEGUIDOR", title: `${INF[1][0]} começou a seguir você`, body: "Veja o perfil e siga de volta.", link: `/influenciadores/${infUsers[1].id}`, createdAt: ago(240) },
+    { userId: ze.id, kind: "CONTA", title: "Bem-vindo à Influ! 🎉", body: "Encontre influenciadores do seu nível na vitrine.", link: "/explorar", createdAt: ago(60 * 24 * 5), readAt: ago(60 * 24 * 5) },
+  ]);
+
   return {
     skipped: false,
-    message: `✔ ${INF.length} influenciadores, ${BR.length} marcas, ${CP.length} campanhas, 12 parcerias. ` +
-      "Contas de demonstração (senha influ123): influencer@influ.app · marca@influ.app · admin@influ.app",
+    message: `✔ ${INF.length + extra.influencers} influenciadores, ${BR.length + extra.brands} marcas, ${extra.agencies} agências, ${extra.deals + 12} parcerias (6 meses). ` +
+      "Contas de demonstração (senha influ123): influencer@influ.app · marca@influ.app · agencia@influ.app · admin@influ.app",
   };
 }
 

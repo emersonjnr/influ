@@ -7,6 +7,8 @@ import { Icons } from "@/components/icons";
 import { Avatar, Medal } from "@/components/ui";
 import { logoutAction } from "@/app/actions";
 import { brl } from "@/lib/constants";
+import { Bell } from "@/components/bell";
+import { listNotifications, unreadCount } from "@/lib/notify";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireUser();
@@ -21,15 +23,29 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     (d.status === "AGUARDANDO_PAGAMENTO" && isBrand) ||
     (d.status === "EM_EXECUCAO" && !isBrand) ||
     (d.status === "ENTREGUE" && isBrand)).length;
-  const displayName = me.brand?.companyName ?? me.name;
+  const isAgency = me.role === "AGENCY";
+  const displayName = me.brand?.companyName ?? me.agency?.agencyName ?? me.name;
+  const [unread, latest] = await Promise.all([unreadCount(me.id), listNotifications(me.id, 8)]);
+  const bellItems = latest.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, count: n.count,
+    readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() }));
 
   return (
     <div className="min-h-dvh pb-24 lg:pb-12">
       <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-5 px-4 lg:h-[72px]">
-          <Link href="/painel" className="display text-[1.75rem] font-extrabold tracking-tight text-brand">influ</Link>
-          <TopLinks role={me.role} />
-          <SearchBox className="hidden flex-1 md:block lg:max-w-md lg:ml-auto" />
+          <Link href={isAgency ? "/agencia" : "/painel"} className="display text-[1.75rem] font-extrabold tracking-tight text-brand">influ</Link>
+          {isAgency ? (
+            <nav aria-label="Agência" className="flex items-center gap-4 text-[.93rem] font-semibold text-ink-soft">
+              <Link href="/agencia" className="hover:text-brand">Meu time</Link>
+              <Link href={`/agencias/${me.id}`} className="hidden hover:text-brand sm:inline">Página da agência</Link>
+              <Link href="/carteira" className="hover:text-brand">Carteira</Link>
+            </nav>
+          ) : (
+            <>
+              <TopLinks role={me.role} />
+              <SearchBox className="hidden flex-1 md:block lg:max-w-md lg:ml-auto" />
+            </>
+          )}
 
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             {me.city && (
@@ -37,20 +53,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 <span className="text-pink">{Icons.pin}</span>{me.city}, {me.state}
               </span>
             )}
-            <Link href="/feed" title="Feed" className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-brand-soft lg:hidden">{Icons.feed}<span className="sr-only">Feed</span></Link>
-            <Link href="/parcerias" title="Notificações" className="relative grid size-10 place-items-center rounded-full text-pink hover:bg-pink-soft">
-              {Icons.bell}
-              {pending > 0 && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-pink ring-2 ring-white" />}
-              <span className="sr-only">{pending} parcerias aguardando você</span>
-            </Link>
+            {!isAgency && <Link href="/feed" title="Feed" className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-brand-soft lg:hidden">{Icons.feed}<span className="sr-only">Feed</span></Link>}
+            <Bell initialUnread={unread} initialItems={bellItems} />
             {/* "Carrinho" = parcerias em andamento + saldo, como a sacola do iFood */}
-            <Link href="/parcerias" className="hidden items-center gap-2 rounded-xl px-2 py-1 hover:bg-brand-soft md:flex" title="Carrinho">
+            {!isAgency && <Link href="/parcerias" className="hidden items-center gap-2 rounded-xl px-2 py-1 hover:bg-brand-soft md:flex" title="Carrinho">
               <span className="relative text-pink">{Icons.cart}</span>
               <span className="leading-tight">
                 <span className="block text-[.82rem] font-bold">{brl(me.balance)}</span>
                 <span className="block text-[.7rem] text-mute">{active.length} {active.length === 1 ? "parceria" : "parcerias"}</span>
               </span>
-            </Link>
+            </Link>}
             <details className="relative">
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full p-1 hover:bg-brand-soft [&::-webkit-details-marker]:hidden">
                 <Avatar name={displayName} size={36} src={me.avatarUrl} />
@@ -60,10 +72,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   <Avatar name={displayName} size={40} src={me.avatarUrl} />
                   <div className="min-w-0">
                     <p className="truncate font-bold">{displayName}</p>
-                    {me.role !== "ADMIN" && <Medal tier={userTier(me)} />}
+                    {(me.influencer || me.brand) && <Medal tier={userTier(me)} />}
+                    {isAgency && <span className="badge bg-violet-soft text-violet">Agência</span>}
                   </div>
                 </div>
-                {[
+                {(isAgency ? [
+                  ["/agencia", "Meu time"],
+                  [`/agencias/${me.id}`, "Página pública da agência"],
+                  ["/carteira", `Carteira · ${brl(me.balance)}`],
+                  ["/notificacoes", "Notificações"],
+                ] : [
                   me.influencer ? [`/influenciadores/${me.id}`, "Meu perfil público"] : me.brand ? [`/marcas/${me.id}`, "Perfil da marca"] : null,
                   me.role !== "ADMIN" ? ["/perfil", "Meu painel"] : ["/admin", "Painel da plataforma"],
                   ["/anunciar", "Anunciar"],
@@ -71,7 +89,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   ["/carteira", `Carteira · ${brl(me.balance)}`],
                   ["/destaque", "Ficar em destaque"],
                   ["/favoritos", "Favoritos"],
-                ].filter(Boolean).map((x) => (
+                  ["/notificacoes", "Notificações"],
+                  ["/indique", "🎁 Indique e ganhe"],
+                ]).filter(Boolean).map((x) => (
                   <Link key={x![0]} href={x![0]} className="block rounded-lg px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-brand-soft hover:text-ink">{x![1]}</Link>
                 ))}
                 <form action={logoutAction}>
@@ -84,7 +104,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="px-4 pb-3 md:hidden"><SearchBox /></div>
       </header>
       <main className="mx-auto max-w-7xl px-4 pt-6">{children}</main>
-      <BottomNav role={me.role} pending={pending} avatar={<Avatar name={displayName} size={24} src={me.avatarUrl} />} />
+      {!isAgency && <BottomNav role={me.role} pending={pending} avatar={<Avatar name={displayName} size={24} src={me.avatarUrl} />} />}
     </div>
   );
 }

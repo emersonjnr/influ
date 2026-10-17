@@ -38,10 +38,12 @@ export default async function PerfilLayout({ children }: { children: React.React
     { href: "/perfil/redes", label: "Redes sociais", count: nSocial },
     { href: "/perfil/servicos", label: "Serviços", count: nOffers },
     { href: "/perfil/portfolio", label: "Portfólio", count: nPortfolio },
+    { href: "/perfil/agencia", label: "Agência" },
   ] : [
     { href: "/perfil", label: "Dados e imagens" },
     { href: "/perfil/campanhas", label: "Campanhas", count: nCampaigns },
     { href: "/perfil/portfolio", label: "Cases", count: nPortfolio },
+    { href: "/perfil/integracao", label: "Cupons e integração" },
   ];
 
   return (

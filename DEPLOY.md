@@ -127,7 +127,9 @@ Abra no navegador, trocando pelos seus dados:
 https://SEU-SITE.vercel.app/api/admin/seed?token=SEU_SEED_TOKEN
 ```
 
-A resposta deve ser `✔ 21 influenciadores, 11 marcas, 12 campanhas...`. Pronto: entre com `marca@influ.app` / `influ123`.
+A resposta deve ser `✔ 153 influenciadores, 63 marcas, 3 agências...`. Pronto: entre com `marca@influ.app` / `influ123`.
+
+> Já tinha carregado a demo antes desta versão? Use `&reset=1` uma vez para trocar pela demo nova (com agências e 6 meses de histórico).
 
 - Se abrir de novo, a resposta é `seed ignorado`, porque o banco já tem dados (isso é proteção, não erro).
 - Para **zerar a demo** depois de uma apresentação, acrescente `&reset=1` no fim do link. Isso só funciona com `DEMO_MODE=1`, para nunca apagar dados reais.
@@ -154,6 +156,43 @@ Faça isto quando pessoas reais começarem a enviar fotos. A demonstração func
 4. Volte para R2 → **Manage API tokens → Create API token** → permissão **Object Read & Write**, só para esse bucket. Copie o *Access Key ID* e o *Secret Access Key*. Eles aparecem uma vez só.
 5. Na Vercel, cadastre `R2_ACCOUNT_ID` (aparece na página do R2), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=influ-uploads` e `R2_PUBLIC_URL=https://pub-xxxx.r2.dev`.
 6. Vercel → *Deployments* → **Redeploy**. As novas fotos vão para o R2; as antigas continuam no banco e seguem funcionando.
+
+---
+
+## 8.1 (Opcional) E-mails de verdade com o Resend
+
+Sem configurar nada, os e-mails funcionam em **modo simulado**: aparecem só em **Admin → ✉️ E-mails enviados**, com a prévia exata. Para eles chegarem de verdade:
+
+1. Crie uma conta em https://resend.com (grátis: 100 e-mails por dia, 3.000 por mês).
+2. **API Keys → Create API Key** (permissão *Sending access*). Copie a chave `re_...` — ela aparece uma vez só.
+3. Na Vercel, cadastre (marcando **Production, Preview e Development**):
+
+| Nome | Valor |
+|---|---|
+| `RESEND_API_KEY` | `re_...` |
+| `EMAIL_FROM` | `Influ <onboarding@resend.dev>` |
+| `EMAIL_REDIRECT_TO` | **o mesmo e-mail da sua conta Resend** |
+
+4. **Redeploy**. Faça uma parceria na demo: os e-mails chegam na sua caixa com `[para fulano@...]` no assunto.
+
+> ⚠️ **Por que o `EMAIL_REDIRECT_TO`?** Sem domínio próprio, o Resend só entrega e-mails para o endereço da sua própria conta (o remetente `onboarding@resend.dev` é só para testes). O redirecionamento manda tudo para você — perfeito para demonstrar ao investidor no celular.
+>
+> **Quando tiver domínio** (ex.: `influ.com.br`): Resend → **Domains → Add Domain**, copie os registros DNS para onde você registrou o domínio, espere ficar *Verified*, troque `EMAIL_FROM` para `Influ <avisos@influ.com.br>` e **apague** o `EMAIL_REDIRECT_TO`. Aí cada pessoa recebe o próprio e-mail.
+
+Contas de demonstração (`@influ.app`) nunca recebem e-mail de verdade — a não ser com o redirecionamento ligado.
+
+---
+
+## 8.2 (Opcional) Avisos por WhatsApp
+
+Sem configurar nada, as mensagens de WhatsApp ficam em **modo simulado**: aparecem só em *Admin → Mensagens enviadas*. Elas só são geradas para quem informou o celular e marcou o aceite em *Meu painel*. Para enviar de verdade, pela API oficial da Meta:
+
+1. Crie um app em https://developers.facebook.com, escolha o tipo **Business** e adicione o produto **WhatsApp**.
+2. Em **WhatsApp → Configuração da API**, copie o **ID do número de telefone** e gere um **token de acesso**. Para produção, use um token permanente de um *usuário do sistema* do Gerenciador de Negócios.
+3. Em **WhatsApp Manager → Modelos de mensagem**, crie o modelo `influ_aviso` (categoria *Utilidade*, idioma *Português (BR)*) com o texto `Influ: {{1}}` e espere a aprovação.
+4. Na Vercel, cadastre `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` e, se o modelo tiver outro nome, `WHATSAPP_TEMPLATE`. Depois faça o **Redeploy**.
+
+> As regras do WhatsApp exigem que o usuário **aceite** receber mensagens, e que mensagens iniciadas pela empresa usem um **modelo aprovado**. Por isso existe o aceite no perfil. Confira os preços por conversa na página da Meta antes de ligar.
 
 ---
 
@@ -193,4 +232,5 @@ Faça isto quando pessoas reais começarem a enviar fotos. A demonstração func
 | Login "funciona", mas volta para a tela de login | Você está acessando por `http://`. Use o link `https://` da Vercel. |
 | `/api/admin/seed` responde 401 | O token na URL não bate com `SEED_TOKEN`, ou o token tem menos de 16 caracteres. |
 | Primeira página demora uns 2 segundos | O Neon "acorda" depois de alguns minutos parado. É normal no plano grátis. Abra o site 1 minuto antes da reunião. |
+| E-mail aparece como **Falhou** no admin | Abra o e-mail para ver o motivo. `403 ... own email address` = falta o `EMAIL_REDIRECT_TO` com o e-mail da sua conta Resend (ou verificar um domínio). |
 | Upload de foto falha | O limite é de 3 MB por imagem (o app já reduz a foto antes de enviar). Com R2 ligado, confira as 5 variáveis `R2_*`. |

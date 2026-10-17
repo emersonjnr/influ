@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { db, messages } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { loadDeal } from "@/lib/deals";
-import { AUTO_RELEASE_DAYS, brl, dateBR } from "@/lib/constants";
+import { AUTO_RELEASE_DAYS, brl, dateBR, dealPrice } from "@/lib/constants";
 
 export const metadata = { title: "Histórico da proposta" };
 
@@ -18,7 +18,7 @@ export default async function Historico({ params }: { params: Promise<{ id: stri
   const late = d.deadline && !d.deliveredAt && d.deadline < new Date() && ["EM_EXECUCAO", "AGUARDANDO_PAGAMENTO"].includes(d.status);
   const signed = d.brandSignedAt && d.influencerSignedAt;
   const steps: { icon: string; title: string; text: string; at?: Date | null; done: boolean; warn?: boolean }[] = [
-    { icon: "🎬", title: "Solicitação de proposta", text: `"${d.title}" — ${brl(d.amount)}`, at: d.createdAt, done: true },
+    { icon: "🎬", title: "Solicitação de proposta", text: `"${d.title}" — ${dealPrice(d)}`, at: d.createdAt, done: true },
     { icon: "💬", title: "Discussão dos detalhes", text: `${n} mensagens trocadas entre as partes`, done: n > 1 },
     { icon: "⏳", title: "Acertamento de prazo e valores", text: d.contractHash ? "Contrato gerado a partir do que foi combinado" : "Ainda em negociação", done: !!d.contractHash },
     { icon: "✍️", title: "Proposta aceita por ambas as partes", text: signed ? "Contrato assinado pelas duas partes" : "Aguardando assinaturas", at: signed ? (d.brandSignedAt! > d.influencerSignedAt! ? d.brandSignedAt : d.influencerSignedAt) : null, done: !!signed },

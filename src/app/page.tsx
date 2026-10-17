@@ -79,6 +79,7 @@ export default async function Home() {
             <p className="mt-5 text-sm text-white/85">
               <b>{stats.inf}</b> influenciadores · <b>{stats.brands}</b> marcas
               {!session && <> · já tem conta? <Link href="/login" className="font-bold underline underline-offset-4">Entrar</Link></>}
+              {!session && <><br />É agência? <Link href="/cadastro?tipo=AGENCY" className="font-bold underline underline-offset-4">Gerencie seu time aqui</Link></>}
             </p>
           </div>
           <div className="hidden sm:block"><HeroCards /></div>

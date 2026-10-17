@@ -4,7 +4,7 @@ import { desc, eq, inArray, or } from "drizzle-orm";
 import { db, deals, offers, campaigns } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { processAutoReleases } from "@/lib/deals";
-import { brl, dateBR, STATUS_INFO } from "@/lib/constants";
+import { brl, dateBR, STATUS_INFO, dealPrice } from "@/lib/constants";
 import { Avatar, Empty, StatusPill } from "@/components/ui";
 import { GenCover, PlatformIcon } from "@/components/cards";
 
@@ -76,7 +76,7 @@ export default async function Carrinho({ searchParams }: { searchParams: Promise
                     </div>
                     <div className="flex flex-col items-center justify-between border-l border-line bg-white">
                       <span className="grid flex-1 place-items-center"><PlatformIcon p={d.platform} size={40} /></span>
-                      <span className="w-full bg-[#fff59d] py-1 text-center text-sm font-bold">{brl(d.amount)}</span>
+                      <span className="w-full bg-[#fff59d] py-1 text-center text-sm font-bold">{dealPrice(d)}</span>
                     </div>
                   </div>
                   <p className="mt-2 truncate font-semibold group-hover:text-brand-deep">{d.title}</p>

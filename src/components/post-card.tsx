@@ -21,7 +21,7 @@ function ago(iso: string) {
   const h = Math.round(m / 60);
   if (h < 24) return `${h} h`;
   const d = Math.round(h / 24);
-  return d < 30 ? `${d} d` : new Date(iso).toLocaleDateString("pt-BR");
+  return d < 30 ? `${d} d` : new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 }
 
 const Ico = ({ d, filled }: { d: string; filled?: boolean }) => (

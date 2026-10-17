@@ -6,12 +6,15 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import { db, messages, deals } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { DealError, sendMessage } from "@/lib/deals";
+import { managesInfluencer, actAs, tellInfluencer, type Actor } from "@/lib/agency";
 
 async function access(id: string) {
   const me = await getCurrentUser();
   if (!me) return null;
   const d = await db.query.deals.findFirst({ where: eq(deals.id, id) });
-  if (!d || (me.role !== "ADMIN" && d.brandId !== me.id && d.influencerId !== me.id)) return null;
+  if (!d) return null;
+  if (me.role === "AGENCY") return (await managesInfluencer(me.id, d.influencerId)) ? { me, d } : null; // só leitura (POST bloqueado abaixo)
+  if (me.role !== "ADMIN" && d.brandId !== me.id && d.influencerId !== me.id) return null;
   return { me, d };
 }
 
@@ -41,8 +44,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Administradores apenas acompanham o chat." }, { status: 400 });
   }
   try {
+    // agência só escreve se o influenciador liberou "negociar por mim"
+    let actor: Actor = a.me;
+    if (a.me.role === "AGENCY") {
+      try { actor = await actAs(a.me, a.d.influencerId, "negotiate"); }
+      catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 403 }); }
+    }
     const { content } = await req.json();
-    const { hiddenContent: _hidden, ...msg } = await sendMessage(id, a.me, String(content ?? ""));
+    const { hiddenContent: _hidden, ...msg } = await sendMessage(id, actor, String(content ?? ""));
+    if (actor.actorId) await tellInfluencer(actor, a.d, "escreveu na negociação");
+    // devolve com o nome de quem escreveu, para a bolha já aparecer identificada
+    return NextResponse.json({ message: { ...msg, sender: { name: a.me.role === "AGENCY" ? `${a.me.name} · ${a.me.agency?.agencyName ?? "agência"}` : a.me.name } } });
     return NextResponse.json({ message: msg });
   } catch (e) {
     const m = e instanceof DealError ? e.message : "Falha ao enviar.";

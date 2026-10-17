@@ -6,7 +6,9 @@ import { db, deals, boosts } from "@/db";
 import { requireUser, userTier } from "@/lib/auth";
 import { processAutoReleases } from "@/lib/deals";
 import { searchInfluencers } from "@/lib/search";
-import { trackShown, listBrands, listCampaignBanners, listServices, networksOf, completedCounts } from "@/lib/vitrine";
+import { trackShown, listBrands, listCampaignBanners, listServices, networksOf, completedCounts, listNearby } from "@/lib/vitrine";
+import { listOpenCollabs } from "@/lib/collabs";
+import { CollabCard } from "@/components/collab-card";
 import { successCases } from "@/lib/cases";
 import { getFeed } from "@/lib/social";
 import { toPostView } from "@/lib/post-view";
@@ -38,6 +40,18 @@ export default async function Inicio() {
     successCases(8, tiers),
     getFeed(me, { limit: 3 }),
   ]);
+  // influenciador: marcas e campanhas da cidade/estado dele (para os menores, isso vem primeiro)
+  const near = !isBrand ? await listNearby(tier, me.city, me.state) : null;
+  const small = !isBrand && (tier === "BRONZE" || tier === "PRATA");
+  const collabsOpen = !isBrand ? await listOpenCollabs(tier, 10) : [];
+  const nearSection = near && (near.campaigns.length > 0 || near.brands.length > 0) && (
+    <section>
+      <SectionHead title={`📍 Perto de você${near.scope === "cidade" && me.city ? ` em ${me.city}` : me.state ? ` em ${me.state}` : ""}`}
+        sub={small ? "Comércio local é o melhor primeiro cliente: eles querem justamente quem fala com a sua região" : "Marcas da sua região procurando influenciadores"} href="/explorar?tab=campanhas" />
+      {near.campaigns.length > 0 && <div className="rail">{near.campaigns.map((c) => <CampaignBanner key={c.id} c={c} />)}</div>}
+      {near.brands.length > 0 && <div className="rail mt-4">{near.brands.map((b) => <BrandTile key={b.id} b={b} />)}</div>}
+    </section>
+  );
   const topInf = influencers.slice(0, 12);
   await trackShown([...brands, ...banners]); // destaque pago: conta aparições de marcas e campanhas
   const nets = await networksOf(topInf.map((p) => p.userId));
@@ -78,6 +92,8 @@ export default async function Inicio() {
         </section>
       )}
 
+      {small && nearSection}
+
       {/* banners de campanhas (os "quadrados promocionais") */}
       <section>
         <SectionHead title={isBrand ? "Campanhas em alta" : "Ofertas para você"} sub={isBrand ? "O que marcas do seu nível estão pagando agora" : "Marcas do seu nível procurando influenciadores"} href="/explorar?tab=campanhas" />
@@ -85,6 +101,22 @@ export default async function Inicio() {
           {banners.map((c) => <CampaignBanner key={c.id} c={c} />)}
         </div>
       </section>
+
+      {!small && nearSection}
+
+      {collabsOpen.length > 0 && (
+        <section>
+          <SectionHead title="👥 Collabs em grupo" sub="Ações com vários criadores juntos: cada um com seu contrato e pagamento" href="/collabs" />
+          <div className="rail">{collabsOpen.map((c) => <CollabCard key={c.id} c={c} />)}</div>
+        </section>
+      )}
+      {isBrand && (
+        <Link href="/collabs/nova" className="flex flex-wrap items-center gap-4 rounded-[24px] bg-gradient-to-r from-violet via-pink to-hot p-5 text-white">
+          <span className="text-4xl">👥</span>
+          <span className="min-w-0 flex-1"><b className="display block text-xl">Collab em grupo</b><span className="text-sm text-white/90">Inauguração, lançamento ou evento com vários criadores ao mesmo tempo. Um chat para o grupo, um contrato para cada um.</span></span>
+          <span className="btn btn-white">Criar collab</span>
+        </Link>
+      )}
 
       {/* serviços: o "cardápio" */}
       <section>
@@ -139,7 +171,7 @@ export default async function Inicio() {
 
       <Link href="/destaque" className={`flex flex-wrap items-center gap-4 rounded-3xl p-6 ${activeBoost ? "bg-jade-soft" : "bg-gradient-to-r from-brand to-[#0a8fb0] text-white"}`}>
         <div className="flex-1">
-          <p className="display text-xl font-extrabold">{activeBoost ? `Você está em destaque até ${activeBoost.endsAt.toLocaleDateString("pt-BR")}` : isBrand ? "Receba candidaturas mais rápido" : "Seja encontrado primeiro pelas marcas"}</p>
+          <p className="display text-xl font-extrabold">{activeBoost ? `Você está em destaque até ${activeBoost.endsAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : isBrand ? "Receba candidaturas mais rápido" : "Seja encontrado primeiro pelas marcas"}</p>
           <p className={activeBoost ? "text-sm text-ink-soft" : "text-sm text-white/85"}>
             {activeBoost ? `${activeBoost.impressions} aparições e ${activeBoost.clicks} cliques até agora.` : "Apareça no topo da vitrine do seu nível. A partir de R$ 29."}
           </p>

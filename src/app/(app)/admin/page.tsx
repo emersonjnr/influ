@@ -5,6 +5,9 @@ import { resetStrikesAction } from "@/app/actions";
 import { requireUser } from "@/lib/auth";
 import { STATUS_INFO, TIERS, TIER_INFO, brl } from "@/lib/constants";
 import { Medal, PageTitle, StatusPill } from "@/components/ui";
+import { marketplaceAnalytics } from "@/lib/analytics";
+import { ColumnChart, DataTable, HBars, Legend } from "@/components/charts";
+import { compact } from "@/lib/constants";
 import type { DealStatus, Tier } from "@/db/schema";
 
 export const metadata = { title: "Admin" };
@@ -13,11 +16,13 @@ export default async function Admin() {
   await requireUser("ADMIN");
   const q = <T,>(s: ReturnType<typeof sql>) => db.execute(s).then((r) => r.rows as T[]);
 
-  const [m] = await q<{ gmv: number; revenue: number; boostRevenue: number; activeBoosts: number; held: number; users: number; flagged: number }>(sql`
+  const a = await marketplaceAnalytics();
+  const [m] = await q<{ gmv: number; revenue: number; boostRevenue: number; creditRevenue: number; activeBoosts: number; held: number; users: number; flagged: number }>(sql`
     select
       (select coalesce(sum(amount),0)::int from deals where paid_at is not null) as gmv,
       (select coalesce(sum(amount),0)::int from transactions where type = 'TAXA') as revenue,
       (select coalesce(-sum(amount),0)::int from transactions where type = 'DESTAQUE') as "boostRevenue",
+      (select coalesce(-sum(amount),0)::int from transactions where type = 'CREDITOS') as "creditRevenue",
       (select count(*)::int from boosts where starts_at <= now() and ends_at > now()) as "activeBoosts",
       (select coalesce(sum(escrow_amount),0)::int from deals) as held,
       (select count(*)::int from users where role <> 'ADMIN') as users,
@@ -38,17 +43,104 @@ export default async function Admin() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageTitle title="Painel da plataforma" sub="Os números que um investidor pergunta: volume transacionado, receita, dinheiro sob custódia e saúde do marketplace." />
+      <PageTitle title="Painel da plataforma" sub="Os números que um investidor pergunta: volume transacionado, receita, dinheiro sob custódia e saúde do marketplace."
+        action={<Link href="/admin/emails" className="btn btn-ghost btn-sm">✉️ Mensagens enviadas</Link>} />
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Receita total" value={brl(m.revenue + m.boostRevenue)} money />
+        <Kpi label="Receita total" value={brl(m.revenue + m.boostRevenue + m.creditRevenue)} money />
         <Kpi label="Receita de comissões (10%)" value={brl(m.revenue)} money />
         <Kpi label={`Receita de destaques (${m.activeBoosts} ativos)`} value={brl(m.boostRevenue)} money />
         <Kpi label="Volume transacionado (GMV)" value={brl(m.gmv)} />
         <Kpi label="Retido em escrow" value={brl(m.held)} money />
         <Kpi label="Usuários" value={String(m.users)} />
+        <Kpi label="Pacotes de candidaturas vendidos" value={brl(m.creditRevenue)} money />
         <Kpi label="Mensagens bloqueadas p/ desvio" value={String(m.flagged)} />
       </dl>
+
+      {/* ===== analytics: crescimento, receita e saúde do marketplace ===== */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="panel p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="display text-lg font-bold">Receita por mês</h2>
+              <p className="text-sm text-mute">As três fontes de receita da Influ, empilhadas.</p>
+            </div>
+            <Legend series={REV} />
+          </div>
+          <div className="mt-6"><ColumnChart rows={a.revenue} series={REV} fmt={brlShort} /></div>
+          <DataTable rows={a.revenue} series={REV} fmt={brl} />
+        </section>
+        <section className="panel p-5">
+          <h2 className="display text-lg font-bold">Volume transacionado (GMV) por mês</h2>
+          <p className="text-sm text-mute">Dinheiro que passou pelo pagamento protegido.</p>
+          <div className="mt-6"><ColumnChart rows={a.revenue} series={GMV} fmt={brlShort} /></div>
+          <DataTable rows={a.revenue} series={GMV} fmt={brl} />
+        </section>
+        <section className="panel p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="display text-lg font-bold">Novos cadastros por mês</h2>
+              <p className="text-sm text-mute">Os dois lados do marketplace crescendo juntos.</p>
+            </div>
+            <Legend series={SIGN} />
+          </div>
+          <div className="mt-6"><ColumnChart rows={a.signups} series={SIGN} fmt={(n) => String(Math.round(n))} stacked={false} /></div>
+          <DataTable rows={a.signups} series={SIGN} fmt={(n) => String(n)} />
+        </section>
+        <section className="panel p-5">
+          <h2 className="display text-lg font-bold">Conversão das parcerias (6 meses)</h2>
+          <p className="text-sm text-mute">De cada proposta enviada, quantas chegam a cada etapa.</p>
+          <div className="mt-5">
+            <HBars color="#00a3ad" fmt={(n) => n.toLocaleString("pt-BR")} rows={[
+              { label: "Propostas e candidaturas", value: a.funnel.proposals },
+              { label: "Contrato gerado", value: a.funnel.contracted, note: pctOf(a.funnel.contracted, a.funnel.proposals) },
+              { label: "Pagamento retido", value: a.funnel.paid, note: pctOf(a.funnel.paid, a.funnel.proposals) },
+              { label: "Concluídas", value: a.funnel.done, note: pctOf(a.funnel.done, a.funnel.proposals) },
+            ]} />
+          </div>
+        </section>
+      </div>
+
+      <section>
+        <h2 className="mb-3 text-xl font-bold">Saúde do marketplace</h2>
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Comissão efetiva sobre o GMV" value={`${a.kpis.takeRate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} />
+          <Kpi label="Ticket médio por parceria" value={brl(a.kpis.avgTicket)} />
+          <Kpi label="Marcas que recontrataram" value={`${pctOf(a.kpis.repeatBrands, a.kpis.activeBrands)} (${a.kpis.repeatBrands} de ${a.kpis.activeBrands})`} />
+          <Kpi label="Influenciadores que respondem propostas" value={`${Math.round(a.kpis.responseRate)}%`} />
+          <Kpi label="Dias, em média, da proposta à conclusão" value={a.kpis.daysToClose.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} />
+          <Kpi label="Campanhas abertas com candidatos (liquidez)" value={pctOf(a.kpis.campaignsWithApplicants, a.kpis.openCampaigns)} />
+          <Kpi label={`Agências (${a.kpis.agencies}) · influenciadores gerenciados`} value={`${a.kpis.managed} de ${a.kpis.influencers}`} />
+          <Kpi label="Cadastros no último mês" value={String((a.signups.at(-1)?.influencers ?? 0) + (a.signups.at(-1)?.brands ?? 0))} />
+        </dl>
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-xl font-bold">Resultado para as marcas</h2>
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label={`Vendas geradas por cupons (${a.kpis.couponUses} vendas)`} value={brl(a.kpis.couponSales)} money />
+          <Kpi label={`Alcance comprovado (${a.kpis.withResults} publis com print)`} value={compact(a.kpis.reach)} />
+          <Kpi label="Custo médio para alcançar mil pessoas" value={brl(Math.round(a.kpis.cpm))} />
+          <Kpi label="Parcerias em permuta ou mistas" value={String(a.kpis.barterDeals)} />
+          <Kpi label="Parcerias mensais (embaixador) ativas" value={String(a.kpis.recurring)} />
+          <Kpi label="Collabs em grupo abertas" value={String(a.kpis.collabsOpen)} />
+          <Kpi label="Cadastros por indicação" value={String(a.kpis.referred)} />
+          <Kpi label="Usuários com aviso no WhatsApp" value={String(a.kpis.whatsapp)} />
+        </dl>
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="panel p-5">
+          <h2 className="display text-lg font-bold">Nichos que mais movimentam</h2>
+          <p className="mb-4 text-sm text-mute">Volume de parcerias concluídas pelo nicho principal do influenciador.</p>
+          <HBars capitalize color="#7c3aed" fmt={brlShort} rows={a.niches.map((n) => ({ label: n.niche, value: n.gmv, note: `${n.deals} parcerias` }))} />
+        </section>
+        <section className="panel p-5">
+          <h2 className="display text-lg font-bold">Volume por nível</h2>
+          <p className="mb-4 text-sm text-mute">O modelo de níveis funciona do Bronze ao Diamante.</p>
+          <HBars color="#f26a13" fmt={brlShort} rows={a.tiers.map((t) => ({ label: TIER_INFO[t.tier as Tier].label, value: t.gmv, note: `${t.deals} parcerias` }))} />
+        </section>
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="panel p-5">
@@ -119,7 +211,7 @@ export default async function Admin() {
                 return (
                   <li key={u.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
                     <span className="min-w-0 flex-1"><b>{u.brand?.companyName ?? u.name}</b> · {u.strikes} advertência{u.strikes > 1 ? "s" : ""}
-                      {blocked && <span className="ml-1 text-danger">· chat bloqueado até {u.chatBlockedUntil!.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>}</span>
+                      {blocked && <span className="ml-1 text-danger">· chat bloqueado até {u.chatBlockedUntil!.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })}</span>}</span>
                     <form action={resetStrikesAction}><input type="hidden" name="userId" value={u.id} />
                       <button className="btn btn-ghost btn-sm">{blocked ? "Desbloquear" : "Zerar"}</button>
                     </form>
@@ -143,6 +235,23 @@ export default async function Admin() {
     </div>
   );
 }
+
+// cores validadas para daltonismo (ver skill de dataviz): azul-petróleo, violeta, laranja
+const REV = [
+  { key: "fee", name: "Comissões (10%)", color: "#00a3ad" },
+  { key: "boost", name: "Destaques", color: "#7c3aed" },
+  { key: "credits", name: "Pacotes de candidaturas", color: "#f26a13" },
+];
+const GMV = [{ key: "gmv", name: "GMV", color: "#00a3ad" }];
+const SIGN = [
+  { key: "influencers", name: "Influenciadores", color: "#00a3ad" },
+  { key: "brands", name: "Marcas", color: "#7c3aed" },
+];
+const brlShort = (cents: number) => {
+  const r = cents / 100;
+  return r >= 1000 ? `R$ ${compact(r)}` : `R$ ${Math.round(r)}`;
+};
+const pctOf = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
 
 function Kpi({ label, value, money }: { label: string; value: string; money?: boolean }) {
   return <div className="panel p-4"><dt className="text-sm text-mute">{label}</dt><dd className={`display mt-1 text-[1.5rem] font-bold ${money ? "text-jade" : ""}`}>{value}</dd></div>;
