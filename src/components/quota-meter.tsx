@@ -12,11 +12,11 @@ export function QuotaMeter({ q, role, compact }: { q: Quota; role: string; compa
     <div className={`rounded-2xl p-3 text-sm ${out ? "bg-pink-soft" : "bg-brand-soft"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">
-          {out ? `Você usou as ${q.limit} ${what} de hoje` : `${q.freeLeft} de ${q.limit} ${what} grátis hoje`}
+          {out ? `Você usou as ${q.limit} ${what} de hoje` : `${q.freeLeft} de ${q.limit} ${what} ${q.pro ? "do Pro" : "grátis"} hoje`}
           {q.extra > 0 && <span className="ml-1 font-bold text-violet">+ {q.extra} extra{q.extra > 1 ? "s" : ""}</span>}
         </span>
-        <span className="flex gap-1" aria-hidden>
-          {Array.from({ length: q.limit }, (_, i) => (
+        <span className="flex flex-wrap gap-1" aria-hidden>
+          {q.limit <= 15 && Array.from({ length: q.limit }, (_, i) => (
             <span key={i} className={`size-2.5 rounded-full ${i < q.freeLeft ? "bg-brand" : "bg-line"}`} />
           ))}
         </span>
@@ -25,6 +25,7 @@ export function QuotaMeter({ q, role, compact }: { q: Quota; role: string; compa
         <p className="mt-1 text-xs text-ink-soft">
           Renova à meia-noite. Precisa de mais agora?{" "}
           <Link href="/carteira#creditos" className="font-bold text-pink underline">+{CREDIT_PACK.size} por {brl(CREDIT_PACK.price)}</Link>
+          {!q.pro && <> ou <Link href="/planos" className="font-bold text-violet underline">conheça o Pro</Link></>}
         </p>
       )}
     </div>

@@ -3,10 +3,12 @@ import { useActionState, useState, useEffect } from "react";
 import { ActionForm, ChipGroup, FormMessage, SubmitButton } from "@/components/forms";
 import { briefingAction, createCampaignAction } from "@/app/actions";
 import { NICHES, PLATFORMS, PLATFORM_LABEL } from "@/lib/constants";
+import { AiTextArea, ScheduleField } from "@/components/ai-text";
+import { ProductPicker, type PickerProduct } from "@/components/product-picker";
 
 type Brief = { title: string; description: string; deliverables: string; niches: string[]; platforms: string[] };
 
-export function CampaignForm({ city, aiOn }: { city: string; aiOn: boolean }) {
+export function CampaignForm({ city, aiOn, canSchedule, minDate, slots, products }: { city: string; aiOn: boolean; canSchedule: boolean; minDate: string; slots: string; products: PickerProduct[] }) {
   const [state, genAction] = useActionState(briefingAction, undefined);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [version, setVersion] = useState(0); // força o formulário a recarregar os valores sugeridos
@@ -31,7 +33,10 @@ export function CampaignForm({ city, aiOn }: { city: string; aiOn: boolean }) {
       <ActionForm action={createCampaignAction} className="panel flex flex-col gap-4 p-5 sm:p-7">
         <div key={version} className="flex flex-col gap-4">
           <label className="field"><span>Título</span><input className="input" name="title" defaultValue={brief?.title} required /></label>
-          <label className="field"><span>Descrição (objetivo e público)</span><textarea className="input" name="description" defaultValue={brief?.description} /></label>
+          <AiTextArea name="description" label="Descrição (objetivo e público)" defaultValue={brief?.description} kind="campanha"
+            summary={{ name: "summary", label: "Sobre (resumo curto)" }}
+            placeholder="Escreva do seu jeito: o que é o produto, para quem, o que espera do criador…" />
+          <ProductPicker products={products} />
           <label className="field"><span>Entregas</span><textarea className="input min-h-32" name="deliverables" defaultValue={brief?.deliverables} required placeholder={"- 1 Reels\n- 3 stories com link"} /></label>
           <div className="field"><span>Nichos</span><ChipGroup name="niches" options={NICHES} defaultValue={brief?.niches} /></div>
           <div className="field"><span>Redes</span><ChipGroup name="platforms" options={PLATFORMS} labels={PLATFORM_LABEL} defaultValue={brief?.platforms} /></div>
@@ -42,6 +47,8 @@ export function CampaignForm({ city, aiOn }: { city: string; aiOn: boolean }) {
             <input type="checkbox" name="local" className="size-4 accent-plum" /> Só para influenciadores de {city}
           </label>
         </div>
+        <ScheduleField allowed={canSchedule} min={minDate} />
+        <p className="text-xs text-mute">{slots}</p>
         <SubmitButton pending="Publicando…">Publicar campanha</SubmitButton>
       </ActionForm>
     </div>

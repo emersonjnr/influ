@@ -24,7 +24,8 @@ export default async function NovaParceria({ searchParams }: { searchParams: Pro
   if (me.role === "ADMIN" || !sp.com) redirect("/explorar");
   const other = await db.query.users.findFirst({ where: eq(users.id, sp.com), with: { influencer: true, brand: true } });
   if (!other || other.role === me.role) notFound();
-  const campaign = sp.campanha ? await db.query.campaigns.findFirst({ where: eq(campaigns.id, sp.campanha) }) : null;
+  const campaign0 = sp.campanha ? await db.query.campaigns.findFirst({ where: eq(campaigns.id, sp.campanha) }) : null;
+  const campaign = campaign0 && (!campaign0.publishAt || campaign0.publishAt <= new Date()) ? campaign0 : null; // agendada ainda não aceita candidatos
   const offer = sp.oferta ? await db.query.offers.findFirst({ where: eq(offers.id, sp.oferta) }) : null;
   if (campaign) {
     const existing = await db.query.deals.findFirst({ where: and(eq(deals.campaignId, campaign.id), eq(deals.influencerId, me.id)) });
@@ -35,12 +36,16 @@ export default async function NovaParceria({ searchParams }: { searchParams: Pro
   const ok = canInteract(myTier, otherTier);
   const quota = previous ? null : await quotaStatus(me); // repetir parceria não gasta cota
 
+  // produtos da campanha entram nas entregas; o catálogo da marca aparece para escolher a permuta
+  const { productsByIds, listProducts, productLine } = await import("@/lib/products");
+  const campProducts = campaign ? (await productsByIds(campaign.productIds)).filter((p) => p.active) : [];
+  const catalog = me.brand ? await listProducts(me.brand.id, true) : [];
   const offerLine = offer && `- ${offer.format}${offer.durationSec ? ` de ${formatDuration(offer.durationSec)}` : ""} no ${PLATFORM_LABEL[offer.platform]}${offer.description ? `: ${offer.description}` : ""}`;
   const def = previous ? {
     title: previous.title, deliverables: previous.deliverables, platform: previous.platform, amount: previous.amount, days: null as number | null,
   } : {
     title: campaign?.title ?? offer?.title ?? "",
-    deliverables: campaign?.deliverables ?? offerLine ?? "",
+    deliverables: campaign ? [campaign.deliverables, ...(campProducts.length ? ["Produtos:", ...campProducts.map(productLine)] : [])].join("\n") : offerLine ?? "",
     platform: offer?.platform ?? campaign?.platforms[0] ?? other.influencer?.platforms[0] ?? me.influencer?.platforms[0] ?? "INSTAGRAM",
     amount: offer?.price ?? (me.influencer ? Math.max(me.influencer.priceFrom, Math.min(campaign?.budget ?? 0, me.influencer.priceFrom * 2)) : other.influencer?.priceFrom ?? 0),
     days: offer?.deliveryDays ?? null,
@@ -63,7 +68,8 @@ export default async function NovaParceria({ searchParams }: { searchParams: Pro
           {quota && <QuotaMeter q={quota} role={me.role} />}
           <label className="field"><span>Título</span><input name="title" className="input" defaultValue={def.title} required /></label>
           <PaymentFields locked={me.role !== "BRAND"} defaultType={me.role === "BRAND" ? previous?.paymentType ?? "DINHEIRO" : "DINHEIRO"} defaultAmount={def.amount ? (def.amount / 100).toFixed(0) : ""}
-            defaultBarter={previous?.barterDescription ?? ""} defaultBarterValue={previous?.barterValue ? (previous.barterValue / 100).toFixed(0) : ""} />
+            defaultBarter={previous?.barterDescription ?? ""} defaultBarterValue={previous?.barterValue ? (previous.barterValue / 100).toFixed(0) : ""}
+            products={catalog.map((p) => ({ id: p.id, name: p.name, price: p.price }))} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="field"><span>Rede</span>
               <select name="platform" className="input" defaultValue={def.platform}>{PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</select>

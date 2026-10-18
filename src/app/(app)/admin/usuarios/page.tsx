@@ -24,10 +24,10 @@ export default async function Accounts({ searchParams }: { searchParams: Promise
       <PageTitle title="Contas e moderação" sub="Busque qualquer conta. Advertências do chat aparecem aqui; a escada é: advertir → suspender → banir." />
       {sp.excluida && <p className="rounded-xl bg-jade-soft p-3 text-sm text-jade">Conta excluída e dados pessoais apagados.</p>}
 
-      <dl className="grid grid-cols-3 gap-3">
-        <Link href="/admin/usuarios" className="panel p-3 hover:ring-brand sm:p-4"><dt className="text-xs text-mute">Contas</dt><dd className="display text-2xl font-extrabold">{counts.total}</dd></Link>
-        <Link href={qs({ advertidas: "1", situacao: "", p: "" })} className="panel p-3 hover:ring-brand sm:p-4"><dt className="text-xs text-mute">Com advertência</dt><dd className="display text-2xl font-extrabold text-amber-700">{counts.warned}</dd></Link>
-        <Link href={qs({ situacao: "BLOQUEADAS", advertidas: "", p: "" })} className="panel p-3 hover:ring-brand sm:p-4"><dt className="text-xs text-mute">Suspensas/banidas</dt><dd className="display text-2xl font-extrabold text-danger">{counts.blocked}</dd></Link>
+      <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+        <Link href="/admin/usuarios" className="panel min-w-0 p-2.5 hover:ring-brand sm:p-4"><dt className="text-xs leading-tight text-mute [overflow-wrap:anywhere]">Contas</dt><dd className="display text-2xl font-extrabold">{counts.total}</dd></Link>
+        <Link href={qs({ advertidas: "1", situacao: "", p: "" })} className="panel min-w-0 p-2.5 hover:ring-brand sm:p-4"><dt className="text-xs leading-tight text-mute [overflow-wrap:anywhere]">Com advertência</dt><dd className="display text-2xl font-extrabold text-amber-700">{counts.warned}</dd></Link>
+        <Link href={qs({ situacao: "BLOQUEADAS", advertidas: "", p: "" })} className="panel min-w-0 p-2.5 hover:ring-brand sm:p-4"><dt className="text-xs leading-tight text-mute [overflow-wrap:anywhere]">Suspensas/banidas</dt><dd className="display text-2xl font-extrabold text-danger">{counts.blocked}</dd></Link>
       </dl>
 
       <form className="panel grid grid-cols-1 gap-3 p-4 sm:grid-cols-[1fr_auto_auto_auto]" role="search">
@@ -50,7 +50,7 @@ export default async function Accounts({ searchParams }: { searchParams: Promise
               <Link href={`/admin/usuarios/${u.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-brand-soft/40">
                 <Avatar name={u.company ?? u.name} src={u.avatarUrl} size={40} />
                 <div className="min-w-0 flex-1 basis-48">
-                  <p className="truncate font-bold">{u.company ?? u.name} {u.handle && <span className="font-normal text-mute">{u.handle}</span>}</p>
+                  <p className="truncate font-bold">{u.company ?? u.name}</p>{u.handle && <p className="truncate text-sm text-mute">{u.handle}</p>}
                   <p className="truncate text-xs text-mute">{ROLE[u.role]} · {u.email} · {u.city ?? "—"}/{u.state ?? "—"} · desde {dateBR(u.createdAt)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">

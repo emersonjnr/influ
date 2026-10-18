@@ -5,7 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { PLATFORMS, PLATFORM_LABEL, TIER_INFO, compact } from "@/lib/constants";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { deleteSocialAction, saveSocialAction, syncSocialNowAction, disconnectSocialAction } from "@/app/actions";
-import { enabledProviders, type Provider } from "@/lib/social-connect";
+import { enabledProviders, PROVIDERS, type Provider } from "@/lib/social-connect";
+import { STREAM_PLATFORMS } from "@/lib/constants";
 import { dateBR } from "@/lib/constants";
 import { PlatformIcon } from "@/components/cards";
 
@@ -39,14 +40,26 @@ export default async function Redes({ searchParams }: { searchParams: Promise<{ 
       {/* conexão oficial: números confirmados pela própria rede */}
       <section className="panel p-5">
         <h2 className="display text-lg font-bold">Conecte suas redes e ganhe o selo ✓ verificado</h2>
-        <p className="mt-1 text-sm text-ink-soft">Você entra na própria rede e autoriza a Influ a <b>só ler</b> seus números. As marcas confiam muito mais em seguidores confirmados, e eles se atualizam sozinhos todo dia. Nunca publicamos nada por você.</p>
-        {providers.length ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {providers.map((p) => connected.has(p)
-              ? <span key={p} className="inline-flex items-center gap-2 rounded-full bg-jade-soft px-4 py-2 text-sm font-bold text-jade"><PlatformIcon p={p} size={18} />{PLATFORM_LABEL[p]} conectado ✓</span>
-              : <a key={p} href={`/api/social/connect/${p.toLowerCase()}`} className="btn btn-ghost inline-flex items-center gap-2"><PlatformIcon p={p} size={18} />Conectar {PLATFORM_LABEL[p]}</a>)}
+        <p className="mt-1 text-sm text-ink-soft">Marcas confiam muito mais em seguidores confirmados, e quem tem o selo fecha mais parcerias. Os números se atualizam sozinhos todo dia.</p>
+        {/* explicação curta para quebrar a desconfiança de "dar acesso à minha conta" */}
+        <ul className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3" data-testid="connect-trust">
+          <li className="rounded-xl bg-bg p-3"><b className="block">🔐 Login no site oficial</b><span className="text-mute">Você entra no Instagram, TikTok ou Google, não na Influ. Nunca vemos sua senha.</span></li>
+          <li className="rounded-xl bg-bg p-3"><b className="block">👀 Só leitura</b><span className="text-mute">Lemos seguidores, visualizações e publicações. Não postamos, não mandamos mensagem e não seguimos ninguém por você.</span></li>
+          <li className="rounded-xl bg-bg p-3"><b className="block">↩️ Desconecte quando quiser</b><span className="text-mute">Aqui na Influ ou nas configurações da própria rede. O acesso some na hora.</span></li>
+        </ul>
+        {[["Redes sociais", PROVIDERS.filter((p) => !(STREAM_PLATFORMS as readonly string[]).includes(p))], ["🎮 Lives e streaming", PROVIDERS.filter((p) => (STREAM_PLATFORMS as readonly string[]).includes(p))]].map(([title, list]) => (
+          <div key={title as string} className="mt-4">
+            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-mute">{title as string}</p>
+            <div className="flex flex-wrap gap-2">
+              {(list as Provider[]).map((p) => connected.has(p)
+                ? <span key={p} className="inline-flex items-center gap-2 rounded-full bg-jade-soft px-4 py-2 text-sm font-bold text-jade"><PlatformIcon p={p} size={18} />{PLATFORM_LABEL[p]} conectado ✓</span>
+                : providers.includes(p)
+                  ? <a key={p} href={`/api/social/connect/${p.toLowerCase()}`} className="btn btn-ghost inline-flex items-center gap-2"><PlatformIcon p={p} size={18} />Conectar {PLATFORM_LABEL[p]}</a>
+                  : <span key={p} title="A conexão oficial desta rede está sendo liberada" className="inline-flex items-center gap-2 rounded-full bg-bg px-4 py-2 text-sm font-semibold text-mute ring-1 ring-line"><PlatformIcon p={p} size={18} />{PLATFORM_LABEL[p]} · em breve</span>)}
+            </div>
           </div>
-        ) : <p className="mt-3 rounded-xl bg-bg p-3 text-sm text-mute">A conexão com Instagram, TikTok e YouTube está sendo liberada. Por enquanto, informe seus números abaixo.</p>}
+        ))}
+        {!providers.length && <p className="mt-3 rounded-xl bg-bg p-3 text-sm text-mute">As conexões oficiais estão sendo liberadas. Por enquanto, informe seus números abaixo.</p>}
         {providers.includes("INSTAGRAM") && !connected.has("INSTAGRAM") && <p className="mt-2 text-xs text-mute">Instagram: funciona com conta profissional (Criador ou Empresa). Dá para mudar de graça no app do Instagram em Configurações → Tipo de conta.</p>}
       </section>
 
@@ -88,7 +101,10 @@ export default async function Redes({ searchParams }: { searchParams: Promise<{ 
       {missing.length > 0 && (
         <ActionForm action={saveSocialAction} className="panel grid grid-cols-1 items-end gap-3 p-5 sm:grid-cols-[10rem_1fr_9rem_auto]">
           <label className="field"><span>Adicionar rede</span>
-            <select name="platform" className="input">{missing.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</select>
+            <select name="platform" className="input">
+              <optgroup label="Redes sociais">{missing.filter((p) => !(STREAM_PLATFORMS as readonly string[]).includes(p)).map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</optgroup>
+              <optgroup label="Lives e streaming">{missing.filter((p) => (STREAM_PLATFORMS as readonly string[]).includes(p)).map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</optgroup>
+            </select>
           </label>
           <label className="field"><span>@ da conta</span><input name="handle" className="input" placeholder="@seuperfil" required /></label>
           <label className="field"><span>Seguidores</span><input name="followers" className="input" inputMode="numeric" required /></label>
@@ -97,7 +113,7 @@ export default async function Redes({ searchParams }: { searchParams: Promise<{ 
       )}
 
       <p className="text-sm text-mute">
-        Redes sem conexão aparecem como &ldquo;informado por você&rdquo;. Kwai, X e Twitch ainda não têm conexão oficial.
+        Redes sem conexão aparecem como &ldquo;informado por você&rdquo;. Kwai, X, Facebook, LinkedIn, Snapchat e Kick ainda não oferecem (ou cobram caro por) uma forma oficial de ler os seguidores; nelas, a marca vê o número informado e os resultados comprovados nas parcerias.
       </p>
     </div>
   );

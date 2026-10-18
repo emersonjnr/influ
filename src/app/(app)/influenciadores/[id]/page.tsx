@@ -26,6 +26,11 @@ import { FollowButton } from "@/components/follow-button";
 import { PostCard } from "@/components/post-card";
 import { AgeDonut, NetworkBars } from "@/components/stats";
 import { membershipOf } from "@/lib/agency";
+import { ActionForm, SubmitButton } from "@/components/forms";
+import { peerInviteAction } from "@/app/actions";
+import { planLimits, isPro } from "@/lib/plans";
+import { ProBadge, HypeButton } from "@/components/plan-ui";
+import { hypeStatus } from "@/lib/hype";
 
 export default async function InfluencerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ d?: string }> }) {
   const { id } = await params;
@@ -58,6 +63,10 @@ export default async function InfluencerPage({ params, searchParams }: { params:
   const cheapest = services[0]?.price ?? p.priceFrom;
 
   const isBrand = me.role === "BRAND" && me.brand;
+  // o público COMPLETO é recurso do plano Marca Pro (o próprio criador, agência e admin sempre veem)
+  const fullAudience = me.id === u.id || planLimits(me).fullAudience;
+  const topAge = Object.entries(p.audienceAges ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const hype = await hypeStatus(me, u.id);
   const allowed = !isBrand || canInteract(me.brand!.tier, p.tier);
   const score = isBrand
     ? matchScore({ niches: [me.brand!.segment], platforms: [], state: me.state, city: me.city, tier: me.brand!.tier },
@@ -99,6 +108,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Medal tier={p.tier} />
+              {isPro(u) && <ProBadge light />}
               {boosted.has(u.id) && <BoostTag />}
               {isMinor(u) && <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold ring-1 ring-white/30" title="Contratos também assinados pelo responsável legal">🛡️ Menor de idade · autorizado pelo responsável</span>}
               {agency?.status === "ATIVO" && (
@@ -112,12 +122,26 @@ export default async function InfluencerPage({ params, searchParams }: { params:
             </ul>
           </div>
           <div className="flex shrink-0 items-center gap-1 self-start rounded-2xl bg-white p-1.5 text-ink shadow-lg md:self-end">
+            {(hype.can || hype.count > 0) && <HypeButton targetId={u.id} initial={hype} />}
             {!mine && me.role !== "ADMIN" && <FavoriteButton targetUserId={u.id} initial={favs.has(u.id)} />}
             {!mine && <FollowButton targetId={u.id} initial={following.has(u.id)} big />}
             {mine && <Link href="/perfil" className="btn btn-sm">Editar perfil</Link>}
           </div>
         </div>
       </section>
+
+      {/* convite de collab entre criadores (o chat só abre se o outro aceitar) */}
+      {me.role === "INFLUENCER" && !mine && !isMinor(me) && !isMinor(u) && me.influencer && canInteract(me.influencer.tier, p.tier) && (
+        <details className="mt-4 rounded-2xl border border-pink/30 bg-pink-soft/50 p-3" data-testid="peer-invite">
+          <summary className="cursor-pointer font-bold text-pink">🤝 Convidar para collab</summary>
+          <ActionForm action={peerInviteAction} hidden={{ toId: u.id }} className="mt-3 flex flex-col gap-2">
+            <label className="field"><span>Qual é a ideia?</span>
+              <textarea name="topic" className="input" rows={3} maxLength={300} required placeholder="Ex.: Reels juntos de receitas rápidas, um no perfil de cada, em novembro." /></label>
+            <p className="text-xs text-mute">{u.name.split(" ")[0]} recebe o convite e decide se abre a conversa. Contatos externos são ocultados.</p>
+            <SubmitButton className="btn btn-hot self-start" pending="Enviando…">Enviar convite</SubmitButton>
+          </ActionForm>
+        </details>
+      )}
 
       {/* ===== navegação das seções ===== */}
       <nav aria-label="Seções do perfil" className="sticky top-16 z-20 -mx-4 mt-4 overflow-x-auto bg-bg/95 px-4 py-2 backdrop-blur lg:top-[72px]">
@@ -264,13 +288,27 @@ export default async function InfluencerPage({ params, searchParams }: { params:
                 <NetworkBars networks={accounts.map((a) => ({ platform: a.platform, followers: a.followers }))} />
                 <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
                   <div className="rounded-xl bg-bg p-3"><dt className="text-xs text-mute">Público feminino</dt><dd className="font-extrabold">{p.audienceFemalePct != null ? `${p.audienceFemalePct}%` : "—"}</dd></div>
-                  <div className="rounded-xl bg-bg p-3"><dt className="text-xs text-mute">Cidade principal</dt><dd className="truncate font-extrabold">{p.audienceTopCity ?? "—"}</dd></div>
+                  {fullAudience
+                    ? <div className="rounded-xl bg-bg p-3"><dt className="text-xs text-mute">Cidade principal</dt><dd className="truncate font-extrabold">{p.audienceTopCity ?? "—"}</dd></div>
+                    : <div className="rounded-xl bg-bg p-3"><dt className="text-xs text-mute">Faixa principal</dt><dd className="truncate font-extrabold">{topAge ?? p.audienceAge ?? "—"}</dd></div>}
                 </dl>
               </div>
-              <div className="rounded-[20px] bg-white p-5 ring-1 ring-line">
-                <h3 className="mb-3 font-bold">Faixa etária</h3>
-                <AgeDonut ages={p.audienceAges} />
-              </div>
+              {fullAudience ? (
+                <div className="rounded-[20px] bg-white p-5 ring-1 ring-line">
+                  <h3 className="mb-3 font-bold">Faixa etária</h3>
+                  <AgeDonut ages={p.audienceAges} />
+                  <p className="mt-3 text-sm text-ink-soft">Engajamento médio: <b>{p.engagementRate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b></p>
+                </div>
+              ) : (
+                <div className="grid place-items-center rounded-[20px] border-2 border-dashed border-violet/40 bg-white p-5 text-center" data-testid="audience-locked">
+                  <div>
+                    <p className="text-2xl" aria-hidden>🔒</p>
+                    <h3 className="font-bold">Público completo</h3>
+                    <p className="mt-1 text-sm text-mute">Faixas etárias, cidade principal e engajamento médio ficam no plano <b>Marca Pro</b>.</p>
+                    <Link href="/planos#marcas" className="btn btn-sm mt-3 btn-pro">Conhecer o Pro</Link>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 

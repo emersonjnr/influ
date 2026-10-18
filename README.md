@@ -428,6 +428,40 @@ Decidir com o contador.
 - Instagram, TikTok e YouTube por login oficial (OAuth): seguidores confirmados pela rede, atualização diária, número travado para edição, tokens criptografados.
 - Cada rede liga sozinha quando as chaves do app dela estiverem configuradas (DEPLOY.md 8.8). Testado com redes falsas (`tests/e2e/fake_social.mjs`).
 
+## 5.26 Planos (Grátis x Pro) — o que cada conta vê e faz
+
+- Tudo em `src/lib/plans.ts`: limites por tipo de conta (criador/marca) e plano. A página pública **/planos** mostra a comparação, a tabela **"Quem vê o quê"** e **"Como a Influ ganha dinheiro"** — pronta para o pitch.
+- Princípio: **a comissão é igual para todos**; o Pro compra ferramentas e volume (mais candidaturas/propostas, campanhas, agendamento, público completo dos criadores, quem salvou seu perfil, IA, desconto no destaque).
+- Mensalidade: Criador Pro R$ 29,90, Marca Pro R$ 99, debitada do saldo; renova pela tarefa diária. Admin vê **MRR** e conversão; pode dar Pro de cortesia.
+
+## 5.27 "Sobre" com IA e campanhas agendadas
+
+- Campo **Sobre** (resumo de 1 frase, aparece nos cards) e botão **✨ Melhorar com IA**, que organiza o rascunho sem inventar nada (sem chave da IA, arruma com regras). Limite diário pelo plano.
+- **Agendar publicação** (Marca Pro): a campanha fica pronta e só aparece para os criadores na data marcada. Antes disso some da busca, da vitrine e até do link direto; dá para "Publicar agora" ou mudar a data.
+
+## 5.28 Patrocinados, hype e conversa entre criadores
+
+- **Patrocinado:** card nativo entre os resultados (máx. 1 a cada 6 e 2 por página), sempre marcado e com "por que?". Vem de quem comprou destaque; sem anúncios de fora nem rastreamento.
+- **Hype da comunidade:** 3 por semana, 1 por perfil, vale 7 dias; não vale para si mesmo, conta nova ou parceiro com parceria em andamento. Aparece na faixa **🔥 Em alta pela comunidade**, separada do destaque pago.
+- **Conversa entre criadores:** só por convite de collab aceito, com o filtro anti-contato. Menores ficam de fora. Marca↔marca não existe (risco de desvio).
+- **Mais redes:** Twitch, Threads e Pinterest com conexão oficial; Facebook, Kwai, X, LinkedIn, Snapchat e Kick como "informado". Streaming aparece agrupado.
+
+## 5.29 Catálogo de produtos da marca
+
+- Aba **Meu painel → Produtos** (opcional): foto, nome, preço, link e uma frase. Sem estoque nem checkout — a Influ não vende o produto, ajuda a divulgar.
+- Ao criar campanha (nos dois fluxos), a marca marca **quais produtos entram**; eles aparecem na página da campanha e vão para as entregas da proposta (e daí para o contrato).
+- Na **permuta**, "Escolher do catálogo" preenche o que será entregue e o valor de mercado.
+- **Duplicar campanha** cria uma cópia (com os produtos) para separar uma ação por produto, se a marca quiser.
+- Perfil público da marca ganha a vitrine **Produtos da marca**. Limite: 10 no Grátis, 500 no Pro.
+
+## 5.30 Campanha distribuída (Marca Pro)
+
+- Uma verba dividida entre **muitos micro e pequenos criadores, de qualquer nível** — a marca Diamante alcança o Bronze sem "garimpar" um a um (a regra de níveis da busca continua valendo; aqui é o criador que entra na oferta).
+- A marca define valor por criador, vagas, níveis, região, prazo e modo de entrada (**automático** ou **eu escolho**), assina **um termo de adesão** e a verba total fica reservada.
+- Cada criador que entra assina o mesmo termo e a **vaga já começa paga** (parceria em "Pago · em produção"). Daí segue o fluxo normal de entrega e liberação.
+- Painel único (`/distribuidas/[id]`): vagas, entregas para aprovar **em lote**, verba livre, alcance, custo por mil views; candidatos aprovados/recusados em lote; vaga com prazo vencido é cancelada e devolvida; **encerrar** devolve o que sobrou.
+- Criadores veem as vagas em **Início → 🧩 Vagas pagas para o seu nível** e em `/distribuidas`. Menores de idade ficam de fora nesta versão.
+
 ## 6. Roteiro de demo para investidor (5 minutos)
 
 1. **Página inicial** — a escada de níveis explica o conceito em 5 segundos: a padaria fala com a Lari, o banco fala com a Duda.
@@ -441,6 +475,10 @@ Decidir com o contador.
 8. Entre como **admin**: receita por mês nas três fontes, GMV crescendo, funil, recontratação e liquidez. São os números que o investidor vai perguntar. Diga que **a demo é fictícia** e que esses são os indicadores que você vai acompanhar com usuários reais.
 9. Entre como **agência** (`agencia@influ.app`): o time com os números de cada um, as permissões e a divisão combinada. Abra uma parceria de alguém que liberou "negociar" e escreva no chat: aparece do lado do influenciador, com o nome da agência. É a terceira fonte de receita (assinatura para agências) no pitch.
 10. Como **marca**, proponha uma **permuta** para a Lari ("café colonial para 2"). Depois de assinada, mostre o código de permuta na tela dela e valide esse código na tela da marca. É a resposta pronta para a pergunta "como vocês garantem a permuta?".
+11. Abra **/planos** (sem login): Grátis x Pro, "Quem vê o quê" e as 4 fontes de receita. Depois entre como `studiovittapilates@demo.influ.app` (marca **Pro**) e mostre a campanha **agendada** e o público completo de um criador; compare com a Padaria (Grátis), onde o público aparece trancado.
+12. No Explorar, aponte o card **Patrocinado** e no Início a faixa **🔥 Em alta pela comunidade**: "engajamento gratuito separado do que é pago".
+13. Como Padaria, abra **Meu painel → Produtos**, crie uma campanha marcando 2 produtos e mostre que eles aparecem para o criador e entram na proposta. Numa nova proposta, escolha **Permuta → Escolher do catálogo**.
+14. Entre como **admin** e abra `/distribuidas/dist-demo-diamante`: uma marca Diamante pagando 40 criadores Bronze/Prata, com entregas, alcance e custo por mil no mesmo painel. Depois, como Studio Vitta, aprove candidatos em lote em "Desafio 7 dias de pilates".
 
 ### Mostrar pela internet sem pagar hospedagem
 

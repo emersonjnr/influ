@@ -92,6 +92,27 @@
       "when": 1792277656405,
       "tag": "0012_redes_conectadas",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792285472893,
+      "tag": "0013_planos_hype_agendamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792307678661,
+      "tag": "0014_catalogo_produtos",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1792346385981,
+      "tag": "0015_campanhas_distribuidas",
+      "breakpoints": true
     }
   ]
 }

@@ -33,7 +33,9 @@ with sync_playwright() as pw:
     post.locator("button:has-text('Seguir')").click(); i.wait_for_timeout(600)
     i.screenshot(path=O+"01-feed.png", full_page=False)
 
-    # ---- anunciar (3 passos) como influencer
+    # ---- anunciar (3 passos) como influencer (plano Grátis: 3 serviços ativos → pausa um antes)
+    import subprocess
+    subprocess.run(["psql","-h","127.0.0.1","-U","postgres","-d","influ","-c","update offers set active=false where id=(select o.id from offers o join influencer_profiles p on p.id=o.influencer_id join users u on u.id=p.user_id where u.email='influencer@influ.app' and o.active order by o.price limit 1)"], capture_output=True)
     i.goto(B+"/anunciar")
     i.fill("input[name=title]","Unboxing gastronômico em 60s")
     i.fill("textarea[name=about]","Abro, provo e conto tudo do produto em um vídeo curto e divertido.")

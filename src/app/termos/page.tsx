@@ -66,7 +66,8 @@ export default function TermsPage() {
       <ul>
         <li><b>Comissão por parceria concluída:</b> {FEE_PERCENT}% do valor em dinheiro, com mínimo de {brl(MIN_DEAL_FEE)} por parceria, descontado no momento da liberação. O valor que o criador recebe aparece no contrato antes da assinatura.</li>
         <li><b>Agências:</b> quando o criador é gerenciado por uma agência, a parte da agência é a porcentagem que <b>criador e agência aceitaram</b> na plataforma, e é separada na liberação.</li>
-        <li><b>Destaque</b> (perfil ou campanha em evidência) e <b>pacotes de créditos</b> são pagos à parte, com preço mostrado antes da compra. Créditos extras não expiram.</li>
+        <li><b>Destaque</b> (perfil ou campanha em evidência) e <b>pacotes de créditos</b> são pagos à parte, com preço mostrado antes da compra. Créditos extras não expiram. Quem compra destaque também pode aparecer em cards marcados como <b>&ldquo;Patrocinado&rdquo;</b> entre os resultados de quem é do mesmo nível ou vizinho.</li>
+        <li><b>Plano Pro</b> (opcional): mensalidade debitada do saldo da carteira, com os limites e recursos mostrados em <Link href="/planos" className="font-semibold text-brand-deep underline">Planos</Link>. Renova sozinho a cada 30 dias enquanto houver saldo e a renovação estiver ligada; você pode desligar a qualquer momento, e o Pro vale até o fim do período pago. Sem saldo, a conta volta ao plano Grátis sem perder dados. O plano não muda a comissão nem dá preferência em parcerias.</li>
         <li>As taxas podem mudar; a mudança não atinge parcerias com contrato já assinado.</li>
       </ul>
 
@@ -88,6 +89,8 @@ export default function TermsPage() {
         <li>A marca é responsável pela veracidade do que pede para divulgar e por ter os direitos de marcas, imagens e materiais que fornece.</li>
         <li>Você mantém os direitos sobre seu conteúdo. Ao publicar na Influ, autoriza a Influ a exibi-lo na plataforma (perfil, feed, busca) enquanto ele estiver publicado. O uso do conteúdo pela marca fora da Influ segue o que estiver no contrato da parceria.</li>
         <li>Podemos remover conteúdo que viole estes Termos ou a lei.</li>
+        <li><b>Hype da comunidade:</b> cada conta pode dar até 3 hypes por semana, um por perfil. É proibido usar contas falsas, combinar troca de hypes ou hypar quem tem parceria em andamento com você; hypes assim podem ser removidos e a conta, advertida.</li>
+        <li><b>Conversas entre criadores:</b> só abrem quando o convidado aceita o convite de collab, não estão disponíveis para menores de idade e seguem as mesmas regras do chat das parcerias (sem contatos externos, sem ofensas). Parcerias com marcas devem ser fechadas sempre pela Influ.</li>
       </ul>
 
       <h2 id="agencias">10. Agências</h2>

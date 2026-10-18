@@ -6,7 +6,7 @@ import { db, offers, influencerProfiles, users, brandProfiles, campaigns, social
 import type { Tier } from "@/db/schema";
 import { visibleTiers } from "./constants";
 import { activeBoosts, recordImpressions } from "./boosts";
-import { visibleUser } from "./visible";
+import { visibleUser, liveCampaign } from "./visible";
 
 /** Serviços à venda (vitrine de produtos). Destacados primeiro, depois por nota. */
 export async function listServices(viewerTier: Tier | null, opts: { limit?: number; platform?: string; maxPrice?: number; niche?: string; q?: string; sort?: string; perUser?: number } = {}) {
@@ -66,8 +66,8 @@ export async function listBrands(viewerTier: Tier | null, opts: { limit?: number
   if (opts.q) where.push(sql`(${brandProfiles.companyName} ilike ${"%" + opts.q + "%"} or ${brandProfiles.description} ilike ${"%" + opts.q + "%"})`);
   const rows = await db.select({
     b: brandProfiles, u: users,
-    open: sql<number>`(select count(*)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
-    topBudget: sql<number>`(select coalesce(max(${campaigns.budget}),0)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
+    open: sql<number>`(select count(*)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${liveCampaign()})`,
+    topBudget: sql<number>`(select coalesce(max(${campaigns.budget}),0)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${liveCampaign()})`,
   }).from(brandProfiles).innerJoin(users, eq(users.id, brandProfiles.userId))
     .where(where.length ? and(...where) : undefined).orderBy(desc(brandProfiles.rating)).limit(opts.limit ?? 200);
   const boosted = await activeBoosts("PERFIL");
@@ -80,7 +80,7 @@ export type BrandItem = Awaited<ReturnType<typeof listBrands>>[number];
 
 /** Campanhas abertas como "banners" da vitrine */
 export async function listCampaignBanners(viewerTier: Tier | null, limit = 10) {
-  const where = [eq(campaigns.open, true), visibleUser()];
+  const where = [liveCampaign(), visibleUser()];
   if (viewerTier) where.push(inArray(campaigns.tier, visibleTiers(viewerTier)));
   const rows = await db.select({ c: campaigns, b: brandProfiles, u: users }).from(campaigns)
     .innerJoin(brandProfiles, eq(brandProfiles.id, campaigns.brandId)).innerJoin(users, eq(users.id, brandProfiles.userId))
@@ -108,15 +108,15 @@ export async function listNearby(viewerTier: Tier, city: string | null, state: s
   const sameCity = (c: string | null) => !!city && !!c && c.localeCompare(city, "pt-BR", { sensitivity: "base" }) === 0;
   const camps = await db.select({ c: campaigns, b: brandProfiles, u: users }).from(campaigns)
     .innerJoin(brandProfiles, eq(brandProfiles.id, campaigns.brandId)).innerJoin(users, eq(users.id, brandProfiles.userId))
-    .where(and(eq(campaigns.open, true), inArray(campaigns.tier, tiers), visibleUser(),
+    .where(and(liveCampaign(), inArray(campaigns.tier, tiers), visibleUser(),
       sql`coalesce(${campaigns.state}, ${users.state}) = ${state}`))
     .orderBy(desc(campaigns.createdAt)).limit(60);
   const campaignsNear = camps
     .map(({ c, b, u }) => ({ ...c, company: b.companyName, brandUserId: u.id, brandAvatar: u.avatarUrl, boostId: null as string | null, near: sameCity(c.city ?? u.city) ? 2 : 1, where: c.city ?? u.city }))
     .sort((a, b) => b.near - a.near).slice(0, limit);
   const brandRows = await db.select({ b: brandProfiles, u: users,
-    open: sql<number>`(select count(*)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
-    topBudget: sql<number>`(select coalesce(max(${campaigns.budget}),0)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${campaigns.open})`,
+    open: sql<number>`(select count(*)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${liveCampaign()})`,
+    topBudget: sql<number>`(select coalesce(max(${campaigns.budget}),0)::int from ${campaigns} where ${campaigns.brandId} = ${brandProfiles.id} and ${liveCampaign()})`,
   }).from(brandProfiles).innerJoin(users, eq(users.id, brandProfiles.userId))
     .where(and(inArray(brandProfiles.tier, tiers), eq(users.state, state), visibleUser())).orderBy(desc(brandProfiles.rating)).limit(60);
   const brandsNear = brandRows

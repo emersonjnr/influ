@@ -44,6 +44,7 @@ export const txTypeEnum = pgEnum("tx_type", [
   "DESTAQUE",  // compra de destaque no feed (receita da Influ)
   "CREDITOS",  // pacote de candidaturas extras (receita da Influ)
   "TAXA_PERMUTA", // taxa da Influ sobre uma permuta, paga em dinheiro pela marca
+  "ASSINATURA",   // mensalidade do plano Pro (receita recorrente da Influ)
 ]);
 
 // O que está sendo destacado: o perfil do usuário ou uma campanha específica
@@ -51,7 +52,7 @@ export const boostKindEnum = pgEnum("boost_kind", ["PERFIL", "CAMPANHA"]);
 
 export type Addon = { name: string; price: number }; // price em centavos
 export type MessageMeta = { amount?: number; title?: string; state?: "aberta" | "aceita" | "recusada" | "substituida"; by?: string };
-export type SocialLinks = Partial<Record<"INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "KWAI" | "X" | "TWITCH" | "SITE", string>>;
+export type SocialLinks = Partial<Record<"INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "KWAI" | "X" | "TWITCH" | "FACEBOOK" | "THREADS" | "PINTEREST" | "LINKEDIN" | "SNAPCHAT" | "KICK" | "SITE", string>>;
 
 export const users = pgTable("users", {
   id: id(),
@@ -104,6 +105,10 @@ export const users = pgTable("users", {
   guardianConsentMeta: text("guardian_consent_meta"), // IP e navegador no momento da autorização
   guardianToken: text("guardian_token"),         // hash do link enviado ao responsável
   guardianTokenExpiresAt: timestamp("guardian_token_expires_at", { withTimezone: true }),
+  // PLANO: GRATIS ou PRO. O Pro vale até planUntil; renova sozinho (saldo da carteira) se planAutoRenew
+  plan: text("plan").default("GRATIS").notNull(),
+  planUntil: timestamp("plan_until", { withTimezone: true }),
+  planAutoRenew: boolean("plan_auto_renew").default(true).notNull(),
   createdAt: createdAt(),
 });
 
@@ -316,6 +321,9 @@ export const campaigns = pgTable("campaigns", {
   city: text("city"),
   state: text("state"),
   open: boolean("open").default(true).notNull(),
+  summary: text("summary"),   // "Sobre": resumo curto que aparece nos cards (até 200 caracteres)
+  productIds: text("product_ids").array().default([]).notNull(), // produtos do catálogo que entram na campanha
+  publishAt: timestamp("publish_at", { withTimezone: true }), // agendada: só aparece a partir desta data
   createdAt: createdAt(),
 });
 
@@ -389,6 +397,8 @@ export const deals = pgTable("deals", {
   recurringEndedAt: timestamp("recurring_ended_at", { withTimezone: true }),
   // ---- collab em grupo
   collabId: text("collab_id").references(() => collabs.id, { onDelete: "set null" }),
+  // ---- vaga de uma campanha distribuída (verba já reservada pela marca; contrato de adesão)
+  distributedId: text("distributed_id"),
   // cases de sucesso: só aparece no feed se as DUAS partes autorizarem
   showcaseBrand: boolean("showcase_brand").default(false).notNull(),
   showcaseInfluencer: boolean("showcase_influencer").default(false).notNull(),
@@ -724,3 +734,91 @@ export const adminActions = pgTable("admin_actions", {
   until: timestamp("until", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [index("admin_actions_user_idx").on(t.userId, t.createdAt)]);
+
+// HYPE DA COMUNIDADE: cada conta dá até 3 hypes por semana em criadores ou marcas que admira.
+// Vale 7 dias. Quem junta mais hypes aparece na faixa "Em alta pela comunidade" (separada do destaque pago).
+export const hypes = pgTable("hypes", {
+  id: id(),
+  fromUserId: text("from_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  targetUserId: text("target_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, (t) => [index("hypes_target_idx").on(t.targetUserId, t.createdAt), index("hypes_from_idx").on(t.fromUserId, t.createdAt)]);
+
+// CONVERSA ENTRE CRIADORES: só abre quando o convidado aceita o convite de collab.
+// Mesmo filtro anti-contato-externo do chat das parcerias. Menores de idade ficam de fora.
+export const peerThreads = pgTable("peer_threads", {
+  id: id(),
+  fromUserId: text("from_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  toUserId: text("to_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  topic: text("topic").notNull(),                       // ideia do collab
+  status: text("status").default("PENDENTE").notNull(), // PENDENTE | ACEITO | RECUSADO | ENCERRADO
+  createdAt: createdAt(),
+}, (t) => [index("peer_threads_to_idx").on(t.toUserId, t.status), index("peer_threads_from_idx").on(t.fromUserId, t.createdAt)]);
+
+export const peerMessages = pgTable("peer_messages", {
+  id: id(),
+  threadId: text("thread_id").notNull().references(() => peerThreads.id, { onDelete: "cascade" }),
+  senderId: text("sender_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  content: text("content").notNull(),
+  flagged: boolean("flagged").default(false).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("peer_messages_idx").on(t.threadId, t.createdAt)]);
+
+// CATÁLOGO DE PRODUTOS DA MARCA (opcional): cadastra uma vez e escolhe nas campanhas e permutas.
+// De propósito NÃO é loja: sem estoque, variações ou checkout. Só o que ajuda a divulgar.
+export const brandProducts = pgTable("brand_products", {
+  id: id(),
+  brandId: text("brand_id").notNull().references(() => brandProfiles.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),       // uma frase
+  price: integer("price"),                // centavos (preço de venda; vira o valor sugerido da permuta)
+  url: text("url"),                       // página do produto na loja da marca
+  imageUrl: text("image_url"),
+  active: boolean("active").default(true).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("brand_products_brand_idx").on(t.brandId)]);
+export type BrandProduct = typeof brandProducts.$inferSelect;
+
+// CAMPANHA DISTRIBUÍDA: a marca (normalmente grande) reserva UMA verba e a divide em N vagas
+// para muitos micro e pequenos criadores, inclusive de níveis que ela não veria na busca.
+// A marca assina um termo de adesão uma vez; cada criador que entra assina o mesmo termo
+// e a vaga já começa paga (sai da verba reservada). Encerrou: o que sobrou volta para a carteira.
+export const distributedCampaigns = pgTable("distributed_campaigns", {
+  id: id(),
+  brandId: text("brand_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  summary: text("summary"),
+  description: text("description").notNull(),
+  deliverables: text("deliverables").notNull(),
+  platforms: text("platforms").array().notNull(),
+  niches: text("niches").array().default([]).notNull(),
+  productIds: text("product_ids").array().default([]).notNull(),
+  imageUrl: text("image_url"),
+  amountPerSlot: integer("amount_per_slot").notNull(),   // centavos por criador
+  slots: integer("slots").notNull(),
+  targetTiers: text("target_tiers").array().notNull(),   // níveis de criador que podem entrar
+  state: text("state"),                                  // null = todo o Brasil
+  city: text("city"),
+  approval: text("approval").default("AUTO").notNull(),  // AUTO (quem se encaixa entra) | MANUAL (a marca escolhe)
+  deadlineDays: integer("deadline_days").default(10).notNull(), // prazo para publicar depois de entrar
+  funded: integer("funded").notNull(),                   // verba reservada (slots × valor)
+  refunded: integer("refunded").default(0).notNull(),    // devolvido à marca no encerramento
+  contractText: text("contract_text").notNull(),         // termo de adesão (modelo)
+  contractHash: text("contract_hash").notNull(),
+  brandSignedAt: timestamp("brand_signed_at", { withTimezone: true }).notNull(),
+  brandSignMeta: text("brand_sign_meta"),
+  open: boolean("open").default(true).notNull(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const distributedApplications = pgTable("distributed_applications", {
+  id: id(),
+  distributedId: text("distributed_id").notNull().references(() => distributedCampaigns.id, { onDelete: "cascade" }),
+  influencerId: text("influencer_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  message: text("message"),
+  status: text("status").default("PENDENTE").notNull(), // PENDENTE | APROVADA | RECUSADA
+  dealId: text("deal_id"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("distributed_app_pair_idx").on(t.distributedId, t.influencerId)]);
+export type DistributedCampaign = typeof distributedCampaigns.$inferSelect;

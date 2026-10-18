@@ -36,6 +36,11 @@ with sync_playwright() as pw:
     form.locator("input[name=price]").fill("600")
     form.locator("input[name=description]").fill("Receita completa usando o produto, link na descrição")
     form.locator("button:has-text('Adicionar serviço')").click()
+    # plano Grátis: no máximo 3 serviços ativos → pausa um e tenta de novo
+    i.wait_for_selector("text=serviços ativos ao mesmo tempo", timeout=10000); print("limite de serviços ativos do Grátis ✓")
+    import subprocess
+    subprocess.run(["psql","-h","127.0.0.1","-U","postgres","-d","influ","-c","update offers set active=false where id=(select o.id from offers o join influencer_profiles p on p.id=o.influencer_id join users u on u.id=p.user_id where u.email='influencer@influ.app' and o.active order by o.price limit 1)"], capture_output=True)
+    form.locator("button:has-text('Adicionar serviço')").click()
     i.wait_for_selector("text=Serviço publicado", timeout=10000)
     i.reload(); i.screenshot(path=f"{OUT}/02-servicos.png", full_page=True)
     assert "3 min 30 s" in i.content().replace("\xa0", " ")

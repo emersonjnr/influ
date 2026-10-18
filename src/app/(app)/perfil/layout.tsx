@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
-import { db, offers, portfolioItems, socialAccounts, campaigns } from "@/db";
+import { db, offers, portfolioItems, socialAccounts, campaigns, brandProducts } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { Medal } from "@/components/ui";
 import { Tabs } from "@/components/tabs";
@@ -13,11 +13,12 @@ export default async function PerfilLayout({ children }: { children: React.React
   const inf = me.influencer, br = me.brand;
   const count = async (q: Promise<{ n: number }[]>) => (await q)[0].n;
   const n = sql<number>`count(*)::int`;
-  const [nOffers, nPortfolio, nSocial, nCampaigns] = await Promise.all([
+  const [nOffers, nPortfolio, nSocial, nCampaigns, nProducts] = await Promise.all([
     inf ? count(db.select({ n }).from(offers).where(and(eq(offers.influencerId, inf.id), eq(offers.active, true)))) : 0,
     count(db.select({ n }).from(portfolioItems).where(eq(portfolioItems.userId, me.id))),
     inf ? count(db.select({ n }).from(socialAccounts).where(eq(socialAccounts.userId, me.id))) : 0,
     br ? count(db.select({ n }).from(campaigns).where(eq(campaigns.brandId, br.id))) : 0,
+    br ? count(db.select({ n }).from(brandProducts).where(eq(brandProducts.brandId, br.id))) : 0,
   ]);
 
   // Completude: perfis completos passam confiança e fecham mais parcerias
@@ -42,6 +43,7 @@ export default async function PerfilLayout({ children }: { children: React.React
   ] : [
     { href: "/perfil", label: "Dados e imagens" },
     { href: "/perfil/campanhas", label: "Campanhas", count: nCampaigns },
+    { href: "/perfil/produtos", label: "Produtos", count: nProducts },
     { href: "/perfil/portfolio", label: "Cases", count: nPortfolio },
     { href: "/perfil/integracao", label: "Cupons e integração" },
   ];

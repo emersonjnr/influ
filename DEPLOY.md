@@ -295,10 +295,10 @@ Depois, **Redeploy**. A carteira passa a mostrar "processados pelo Asaas (ambien
 - Converse com o contador antes: neste modelo o dinheiro entra na conta da Influ e é repassado (veja README 5.19).
 - Taxas do Asaas (Pix, boleto, cartão, transferências) saem da conta da Influ.
 
-## 8.8 Conectar Instagram, TikTok e YouTube (selo ✓ verificado)
+## 8.8 Conectar as redes (Instagram, TikTok, YouTube, Twitch, Threads, Pinterest) — selo ✓ verificado
 
 O código já está pronto: cada rede aparece em **Meu painel → Redes sociais** assim que as chaves dela estiverem na Vercel.
-Em todas, o endereço de retorno (redirect) é: `https://SEU-SITE/api/social/callback/instagram` (ou `tiktok`, `youtube`).
+Em todas, o endereço de retorno (redirect) é: `https://SEU-SITE/api/social/callback/instagram` (ou `tiktok`, `youtube`, `twitch`, `threads`, `pinterest`).
 
 **YouTube (o mais rápido, ~15 min)**
 1. console.cloud.google.com → crie um projeto "Influ" → **APIs e serviços → Biblioteca** → ative **YouTube Data API v3**.
@@ -321,8 +321,32 @@ Em todas, o endereço de retorno (redirect) é: `https://SEU-SITE/api/social/cal
 3. Copie *Client key* e *Client secret* para `TIKTOK_CLIENT_KEY` e `TIKTOK_CLIENT_SECRET`.
 4. Antes da aprovação, use o **Sandbox** do TikTok e adicione as contas de teste. Depois, envie para revisão.
 
+**Twitch (~10 min, sem revisão) — streamers**
+1. dev.twitch.tv/console → **Register Your Application** → categoria *Website Integration*.
+2. *OAuth Redirect URLs*: `https://SEU-SITE/api/social/callback/twitch`.
+3. Copie *Client ID* e gere um *Client Secret* → `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET`.
+
+**Threads (~20 min + revisão da Meta)**
+1. No mesmo developers.facebook.com → **Criar app** → caso de uso **Acessar a API do Threads**.
+2. Permissões `threads_basic` e `threads_manage_insights`; redirect `https://SEU-SITE/api/social/callback/threads`.
+3. Copie *ID do app do Threads* e a chave secreta → `THREADS_APP_ID` e `THREADS_APP_SECRET`. Em desenvolvimento, só testadores conectam.
+
+**Pinterest (~15 min + revisão)**
+1. developers.pinterest.com → **My apps → Connect app**; escopo `user_accounts:read`.
+2. Redirect `https://SEU-SITE/api/social/callback/pinterest`; copie *App id* e *App secret key* → `PINTEREST_APP_ID` e `PINTEREST_APP_SECRET`.
+3. O app começa com *Trial access* (só a sua conta); peça *Standard access* para liberar a todos.
+
+**Sem conexão oficial (o criador informa o número):** X/Twitter (a API que mostra seguidores é paga, a partir de ~US$ 200/mês), Kwai e Kick (sem API pública de seguidores), Facebook (páginas exigem revisão longa da Meta), LinkedIn e Snapchat (não liberam seguidores de perfis pessoais). Quando alguma abrir, basta adicionar um bloco no `src/lib/social-connect.ts`.
+
 Os números de cada rede conectada se atualizam sozinhos uma vez por dia (na tarefa agendada) e com o botão "Atualizar agora".
 Os tokens ficam criptografados no banco; a Influ só pede permissão de **leitura**.
+
+## 8.9 Planos, patrocinados e comunidade
+
+Nada para configurar: tudo funciona com o que já está na Vercel.
+- **Planos:** preços e limites ficam em `src/lib/plans.ts` (mude lá e o app inteiro acompanha, inclusive a página `/planos`). A mensalidade sai do saldo da carteira; a tarefa diária renova quem vence. Para dar Pro de cortesia (parceiro, investidor): **Admin → Contas → abrir a conta → ⭐ Pro de cortesia**.
+- **Patrocinados:** usam o mesmo destaque pago que já existe. Quem compra destaque aparece no topo e em cards "Patrocinado" (no máx. 1 a cada 6 e 2 por página).
+- **Hype:** 3 por semana por conta. Se notar abuso (contas falsas trocando hype), apague as linhas na tabela `hypes` e advirta a conta pela moderação.
 
 ## 9. Seu dia a dia depois disso
 

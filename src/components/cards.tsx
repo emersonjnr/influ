@@ -24,10 +24,18 @@ export function PlatformIcon({ p, size = 22 }: { p: string; size?: number }) {
       return <svg {...common}><rect x="2" y="2" width="20" height="20" rx="6" fill="#9146ff" /><path d="M8 7h9v6l-3 3h-3l-2 2v-2H7V8z" fill="#fff" /><path d="M11 10v3M14 10v3" stroke="#9146ff" strokeWidth="1.5" /></svg>;
     case "KWAI":
       return <svg {...common}><rect x="2" y="2" width="20" height="20" rx="6" fill="#ff7a00" /><path d="M8 9h6v6H8z" fill="#fff" /><path d="m14 11 3-2v6l-3-2" fill="#fff" /></svg>;
-    default:
-      return <svg {...common}><circle cx="12" cy="12" r="10" fill="#00b2bd" /></svg>;
+    default: {
+      // demais redes: selo genérico com a sigla, na cor da rede
+      const b = BADGE[p];
+      if (!b) return <svg {...common}><circle cx="12" cy="12" r="10" fill="#00b2bd" /></svg>;
+      return <svg {...common}><rect x="2" y="2" width="20" height="20" rx="6" fill={b[1]} /><text x="12" y="15.5" textAnchor="middle" fontSize="9" fontWeight="800" fontFamily="system-ui, sans-serif" fill={b[2] ?? "#fff"}>{b[0]}</text></svg>;
+    }
   }
 }
+const BADGE: Record<string, [string, string, string?]> = {
+  FACEBOOK: ["FB", "#1877f2"], THREADS: ["TH", "#111"], PINTEREST: ["PI", "#e60023"], LINKEDIN: ["LI", "#0a66c2"],
+  SNAPCHAT: ["SC", "#fffc00", "#111"], KICK: ["KI", "#53fc18", "#111"],
+};
 
 // ---------- capa gerada (quando o serviço/campanha não tem foto) ----------
 const PALETTES = [
@@ -118,7 +126,8 @@ export function InfluencerTile({ p }: { p: InfluencerTileData }) {
             </li>
           ))}
         </ul>
-        <Link href={`/influenciadores/${p.userId}#servicos`} className="btn btn-hot btn-sm mt-3 w-full">Serviços</Link>
+        {/* mt-auto: o botão fica sempre no pé do card, tenha o criador 1 ou 3 redes */}
+        <div className="mt-auto pt-3"><Link href={`/influenciadores/${p.userId}#servicos`} className="btn btn-hot btn-sm w-full">Serviços</Link></div>
       </div>
     </article>
   );
@@ -153,7 +162,7 @@ export function StoreRow({ href, name, avatarUrl, badge, meta, perks, rating, co
 }
 
 // ---------- 4) banner de campanha (como os quadrados promocionais do iFood) ----------
-export function CampaignBanner({ c }: { c: { id: string; title: string; budget: number; imageUrl: string | null; company: string; brandAvatar: string | null; platforms: string[]; boostId?: string | null } }) {
+export function CampaignBanner({ c }: { c: { id: string; title: string; budget: number; imageUrl: string | null; company: string; brandAvatar: string | null; platforms: string[]; boostId?: string | null; summary?: string | null } }) {
   const [a, b] = PALETTES[[...c.id].reduce((s, ch) => s + ch.charCodeAt(0), 0) % PALETTES.length];
   return (
     <Link href={`/campanhas/${c.id}${c.boostId ? `?d=${c.boostId}` : ""}`} className="group block">
@@ -172,6 +181,7 @@ export function CampaignBanner({ c }: { c: { id: string; title: string; budget: 
         </div>
       </div>
       <p className="mt-2 truncate text-center text-[.85rem] text-ink-soft group-hover:text-brand-deep">{c.company}</p>
+      {c.summary && <p className="line-clamp-2 text-center text-xs text-mute">{c.summary}</p>}
     </Link>
   );
 }

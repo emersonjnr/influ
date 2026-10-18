@@ -37,10 +37,13 @@ export function canInteract(a: Tier, b: Tier) {
   return visibleTiers(a).includes(b);
 }
 
-export const PLATFORMS = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "KWAI", "X", "TWITCH"] as const;
+export const PLATFORMS = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "KWAI", "X", "FACEBOOK", "THREADS", "PINTEREST", "LINKEDIN", "SNAPCHAT", "TWITCH", "KICK"] as const;
 export const PLATFORM_LABEL: Record<string, string> = {
   INSTAGRAM: "Instagram", TIKTOK: "TikTok", YOUTUBE: "YouTube", KWAI: "Kwai", X: "X/Twitter", TWITCH: "Twitch",
+  FACEBOOK: "Facebook", THREADS: "Threads", PINTEREST: "Pinterest", LINKEDIN: "LinkedIn", SNAPCHAT: "Snapchat", KICK: "Kick",
 };
+/** Plataformas de lives/streaming (aparecem agrupadas para quem faz transmissão) */
+export const STREAM_PLATFORMS = ["TWITCH", "KICK", "YOUTUBE"] as const;
 
 export const NICHES = [
   "moda", "beleza", "fitness", "gastronomia", "games", "tecnologia", "viagem", "maternidade",
@@ -101,7 +104,7 @@ export function boostPrice(tier: Tier, days: number) {
   return (Math.round(reais / 10) * 10 - 1) * 100; // preço "comercial": termina em 9 (R$ 29, R$ 69, R$ 119...)
 }
 
-export const SOCIAL_FIELDS = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "KWAI", "X", "TWITCH", "SITE"] as const;
+export const SOCIAL_FIELDS = [...PLATFORMS, "SITE"] as const;
 export const SOCIAL_LABEL: Record<string, string> = { ...PLATFORM_LABEL, SITE: "Site" };
 
 // ============================================================
@@ -171,3 +174,9 @@ export function dealPrice(d: { amount: number; paymentType?: string | null; bart
 }
 
 export const RESULTS_AFTER_DAYS = 7; // dias depois da entrega para pedir os números da publicação
+
+/** "AAAA-MM-DDTHH:MM" no horário de Brasília, daqui a N minutos (para <input type="datetime-local">) */
+export function nowLocalInput(plusMinutes = 0) {
+  const d = new Date(Date.now() + plusMinutes * 60_000);
+  return d.toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo", hour12: false }).slice(0, 16).replace(" ", "T");
+}

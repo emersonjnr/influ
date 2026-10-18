@@ -5,7 +5,7 @@ import { db, influencerProfiles, users, campaigns, brandProfiles, favorites } fr
 import type { Tier } from "@/db/schema";
 import { visibleTiers } from "./constants";
 import { matchScore, type MatchTarget } from "./match";
-import { visibleUser } from "./visible";
+import { visibleUser, liveCampaign } from "./visible";
 import { activeBoosts, applyBoosts, recordImpressions } from "./boosts";
 
 export type Filters = {
@@ -63,7 +63,7 @@ export async function searchInfluencers(f: Filters, viewerTier: Tier | null, tar
 
 /** Campanhas abertas que o influenciador (nível `viewerTier`) pode ver */
 export async function searchCampaigns(f: Filters, viewerTier: Tier | null, target: MatchTarget & { rating?: number }, sort: string) {
-  const where: SQL[] = [eq(campaigns.open, true), visibleUser()];
+  const where: SQL[] = [liveCampaign(), visibleUser()];
   const allowed = viewerTier ? visibleTiers(viewerTier) : undefined;
   if (allowed) where.push(inArray(campaigns.tier, allowed));
   if (f.tiers?.length) where.push(inArray(campaigns.tier, f.tiers));

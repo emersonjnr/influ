@@ -71,7 +71,8 @@ export type SearchFilters = {
 const PLATFORM_WORDS: Record<string, string> = {
   insta: "INSTAGRAM", instagram: "INSTAGRAM", reels: "INSTAGRAM", stories: "INSTAGRAM",
   tiktok: "TIKTOK", "tik tok": "TIKTOK", youtube: "YOUTUBE", yt: "YOUTUBE", shorts: "YOUTUBE",
-  kwai: "KWAI", twitter: "X", twitch: "TWITCH", live: "TWITCH",
+  kwai: "KWAI", twitter: "X", twitch: "TWITCH", live: "TWITCH", streamer: "TWITCH", kick: "KICK",
+  facebook: "FACEBOOK", face: "FACEBOOK", threads: "THREADS", pinterest: "PINTEREST", linkedin: "LINKEDIN", snapchat: "SNAPCHAT", snap: "SNAPCHAT",
 };
 const STATE_NAMES: Record<string, string> = {
   "santa catarina": "SC", "são paulo": "SP", "sao paulo": "SP", "rio de janeiro": "RJ", "minas": "MG",
@@ -181,6 +182,45 @@ Responda SOMENTE JSON: { "title": até 60 caracteres, "description": 2-4 frases 
     platforms: r.platforms.length ? r.platforms : ["INSTAGRAM"],
     source: "regras",
   };
+}
+
+// ------------------------------------------------------------
+// 2b) FORMATAR DESCRIÇÃO: rascunho bagunçado → texto claro + resumo para o "Sobre"
+// ------------------------------------------------------------
+export type Formatted = { summary: string; text: string; source: "ia" | "regras" };
+
+/** Plano B sem IA: arruma espaços, maiúsculas, pontuação e quebra em parágrafos curtos */
+export function formatDescriptionRules(raw: string): Formatted {
+  const clean = raw.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const lines = clean.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const bullet = /^[-•*]\s*/.test(l);
+    let t = l.replace(/^[-•*]\s*/, "");
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    if (!bullet && !/[.!?:]$/.test(t)) t += ".";
+    return bullet ? `- ${t}` : t;
+  });
+  const text = lines.join("\n");
+  const first = lines.find((l) => !l.startsWith("- ")) ?? lines[0] ?? "";
+  const summary = (first.match(/^.*?[.!?](\s|$)/)?.[0] ?? first).trim().slice(0, 200);
+  return { summary, text, source: "regras" };
+}
+
+export async function formatDescription(raw: string, kind: "campanha" | "servico", author: string): Promise<Formatted> {
+  const ai = await groqJson<{ summary: string; text: string }>([
+    {
+      role: "system",
+      content: `Você é redator de marketing de influência no Brasil. Reescreva o rascunho de ${kind === "campanha" ? "uma CAMPANHA de uma marca (o que ela quer divulgar e para quem)" : "um SERVIÇO de divulgação de um criador de conteúdo"}
+em português do Brasil, claro, direto e profissional, SEM inventar fatos, preços, datas ou números que não estejam no rascunho.
+Organize: 1 parágrafo curto de abertura; depois, se houver itens, linhas começando com "- ". Máximo 900 caracteres. Sem emojis em excesso (no máximo 2). Sem hashtags novas.
+Não inclua telefone, e-mail, @ de redes ou links (a plataforma proíbe contato externo).
+Responda SOMENTE JSON: { "summary": resumo de 1 frase com até 180 caracteres, "text": texto formatado }`,
+    },
+    { role: "user", content: `${kind === "campanha" ? "Marca" : "Criador"}: ${author}\nRascunho:\n${raw}` },
+  ], { timeoutMs: 15000 });
+  if (ai?.text && ai.summary) {
+    return { summary: ai.summary.trim().slice(0, 200), text: ai.text.trim().slice(0, 1500), source: "ia" };
+  }
+  return formatDescriptionRules(raw);
 }
 
 // ------------------------------------------------------------

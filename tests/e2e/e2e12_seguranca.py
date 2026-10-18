@@ -28,7 +28,7 @@ with sync_playwright() as pw:
     other = q("select email from users where role='INFLUENCER' and email like '%@demo.influ.app' limit 1")
     o = login(other)
     assert o.request.get(f"{B}/api/deals/{deal}/messages").status == 403
-    o.goto(f"{B}/parcerias/{deal}"); assert "não existe" in o.inner_text("body") or "404" in o.inner_text("body"), "parceria alheia apareceu"
+    o.goto(f"{B}/parcerias/{deal}"); o.wait_for_load_state("networkidle"); assert "não existe" in o.inner_text("body") or "404" in o.inner_text("body"), "parceria alheia apareceu"
     print("parceria de outra pessoa bloqueada (IDOR) ✓")
     # 4) chat com parâmetro quebrado não derruba o servidor
     i = login("influencer@influ.app")

@@ -7,15 +7,26 @@ import { searchInfluencers } from "@/lib/search";
 import { recordClick } from "@/lib/boosts";
 import { brl, canInteract, compact, dateBR, TIER_INFO } from "@/lib/constants";
 import { Avatar, Medal, Platforms, StatusPill, Stars, MatchRing } from "@/components/ui";
-import { toggleCampaignAction } from "@/app/actions";
+import { toggleCampaignAction, rescheduleCampaignAction, duplicateCampaignAction } from "@/app/actions";
+import { productsByIds } from "@/lib/products";
+import { ProductGrid } from "@/components/product-grid";
+import { ActionForm } from "@/components/forms";
+import { ScheduleField } from "@/components/ai-text";
+import { isLive } from "@/lib/visible";
+import { planLimits } from "@/lib/plans";
+import { nowLocalInput } from "@/lib/constants";
 
-export default async function CampaignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ d?: string }> }) {
+export default async function CampaignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ d?: string; copia?: string }> }) {
   const { id } = await params;
   const me = await requireUser();
-  const { d: boostId } = await searchParams;
+  const { d: boostId, copia } = await searchParams;
   const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, id), with: { brand: { with: { user: true } } } });
   if (!c) notFound();
   const owner = me.brand?.id === c.brandId;
+  const scheduled = !!c.publishAt && c.publishAt > new Date();
+  const products = (await productsByIds(c.productIds)).filter((p) => p.active || owner);
+  // campanha agendada: só a marca (e a equipe) veem antes da hora
+  if (scheduled && !owner && me.role !== "ADMIN") notFound();
   if (!owner) await recordClick(boostId); // clique vindo do destaque pago
   const mine = me.influencer
     ? await db.query.deals.findFirst({ where: and(eq(deals.campaignId, c.id), eq(deals.influencerId, me.id)) })
@@ -40,12 +51,25 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           <Avatar name={c.brand.companyName} size={42} src={c.brand.user.avatarUrl} />
           <div><p className="font-semibold">{c.brand.companyName}</p><p className="text-sm text-mute">{c.brand.segment} · {c.brand.user.city}/{c.brand.user.state}</p></div>
         </Link>
+        {owner && scheduled && (
+          <p className="mt-4 rounded-xl bg-violet/10 p-3 text-sm font-semibold text-violet" data-testid="scheduled-banner">
+            🗓️ Agendada: aparece para os criadores em {dateBR(c.publishAt, true)}. Até lá, só você vê.
+          </p>
+        )}
         <h1 className="mt-5 text-[2rem] font-bold">{c.title}</h1>
+        {c.summary && <p className="mt-1 text-lg font-semibold text-ink-soft">{c.summary}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Medal tier={c.tier} /><Platforms list={c.platforms} />
           {!c.open && <span className="tag bg-danger-soft text-danger">Encerrada</span>}
         </div>
-        <p className="mt-5 max-w-[65ch] text-[1.02rem] text-ink-soft">{c.description}</p>
+        <p className="mt-5 max-w-[65ch] whitespace-pre-line text-[1.02rem] text-ink-soft">{c.description}</p>
+        {owner && copia && <p className="mt-4 rounded-xl bg-jade-soft p-3 text-sm text-jade">Cópia criada e já aberta. Ajuste o título ou os produtos se quiser separar a campanha.</p>}
+        {products.length > 0 && (
+          <section className="mt-6" data-testid="campaign-products">
+            <h2 className="text-lg font-bold">Produtos desta campanha</h2>
+            <ProductGrid items={products} />
+          </section>
+        )}
         <h2 className="mt-6 text-lg font-bold">O que precisa ser entregue</h2>
         <p className="mt-1 whitespace-pre-line text-ink-soft">{c.deliverables}</p>
         <div className="mt-5 flex flex-wrap gap-1">{c.niches.map((n) => <span key={n} className="tag">{n}</span>)}</div>
@@ -62,17 +86,35 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           {me.influencer && (
             mine ? <Link href={`/parcerias/${mine.id}`} className="btn mt-4 w-full">Abrir minha negociação</Link>
             : !allowed ? <p className="mt-4 rounded-xl bg-alert-soft p-3 text-sm text-alert">Campanha de nível {TIER_INFO[c.tier].label}, fora do seu alcance de níveis.</p>
-            : c.open ? <Link href={`/parcerias/nova?com=${c.brand.userId}&campanha=${c.id}`} className="btn mt-4 w-full">Quero participar</Link>
+            : isLive(c) ? <Link href={`/parcerias/nova?com=${c.brand.userId}&campanha=${c.id}`} className="btn mt-4 w-full">Quero participar</Link>
             : null
           )}
-          {owner && (
+          {owner && !scheduled && (
             <Link href={`/destaque?campanha=${c.id}`} className="btn mt-4 w-full">Destacar esta campanha</Link>
           )}
+          {owner && scheduled && (
+            <div className="mt-4 flex flex-col gap-2">
+              <ActionForm action={rescheduleCampaignAction} hidden={{ id: c.id, now: "1" }}>
+                <button className="btn w-full">Publicar agora</button>
+              </ActionForm>
+              <details className="rounded-xl border border-line p-2">
+                <summary className="cursor-pointer text-sm font-semibold">Mudar a data</summary>
+                <ActionForm action={rescheduleCampaignAction} hidden={{ id: c.id }} className="mt-2 flex flex-col gap-2">
+                  <ScheduleField allowed={planLimits(me).schedule} min={nowLocalInput(10)} />
+                  <button className="btn btn-ghost btn-sm">Salvar nova data</button>
+                </ActionForm>
+              </details>
+            </div>
+          )}
           {owner && (
-            <form action={toggleCampaignAction} className="mt-2">
-              <input type="hidden" name="id" value={c.id} />
+            <ActionForm action={duplicateCampaignAction} hidden={{ id: c.id }} className="mt-2">
+              <button className="btn btn-ghost w-full">Duplicar campanha</button>
+            </ActionForm>
+          )}
+          {owner && (
+            <ActionForm action={toggleCampaignAction} hidden={{ id: c.id }} className="mt-2">
               <button className="btn btn-ghost w-full">{c.open ? "Encerrar inscrições" : "Reabrir campanha"}</button>
-            </form>
+            </ActionForm>
           )}
         </div>
 

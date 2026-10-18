@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { PLATFORM_LABEL, brl, formatDuration } from "@/lib/constants";
 import { OfferForm } from "@/components/offer-form";
 import { toggleOfferAction } from "@/app/actions";
+import { ActionForm } from "@/components/forms";
+import { planLimits, isPro } from "@/lib/plans";
 
 export const metadata = { title: "Serviços" };
 
@@ -18,7 +20,10 @@ export default async function Servicos() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-mute">Cada divulgação que você faz vira um item da vitrine, com foto, formato, duração e preço.</p>
+        <p className="text-mute">Cada divulgação que você faz vira um item da vitrine, com foto, formato, duração e preço.{" "}
+          <span className="font-semibold text-ink-soft">{list.filter((o) => o.active).length} de {planLimits(me).activeOffers} ativos no seu plano.</span>
+          {!isPro(me) && <> <a href="/planos" className="font-semibold text-violet underline">Pro: até 20</a></>}
+        </p>
         <a href="/anunciar" className="btn btn-hot">Anunciar novo serviço</a>
       </div>
 
@@ -38,9 +43,9 @@ export default async function Servicos() {
                     {o.description && <p className="mt-1 text-sm text-ink-soft">{o.description}</p>}
                   </div>
                   <b className="display text-lg text-jade">{brl(o.price)}</b>
-                  <form action={toggleOfferAction}><input type="hidden" name="id" value={o.id} />
+                  <ActionForm action={toggleOfferAction} hidden={{ id: o.id }} className="flex flex-col items-end gap-1">
                     <button className="btn btn-ghost btn-sm">{o.active ? "Pausar" : "Reativar"}</button>
-                  </form>
+                  </ActionForm>
                 </div>
                 <details className="mt-3">
                   <summary className="cursor-pointer text-sm font-semibold text-plum">Editar</summary>

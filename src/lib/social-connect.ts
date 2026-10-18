@@ -8,6 +8,12 @@
 //  - YouTube:   login Google (escopo youtube.readonly) → inscritos, views, vídeos
 //  - Instagram: "Instagram API com login do Instagram" (conta profissional: criador ou empresa)
 //  - TikTok:    Login Kit + Display API (escopos user.info.basic, user.info.stats)
+//  - Twitch:    login Twitch → seguidores do canal (streamers)
+//  - Pinterest: API v5 (escopo user_accounts:read) → seguidores e visualizações mensais
+//  - Threads:   Threads API da Meta (threads_basic + threads_manage_insights) → seguidores
+//
+// Sem API oficial de seguidores (ou só paga): X (API paga), Kwai, Kick, Facebook (exige revisão
+// da Meta para páginas), LinkedIn e Snapchat. Essas ficam como "informado pelo criador".
 //
 // Cada rede só aparece quando as chaves do app estão configuradas (veja DEPLOY.md 8.8).
 // Os tokens ficam CRIPTOGRAFADOS no banco. Só pedimos permissão de leitura.
@@ -20,7 +26,7 @@ import { appUrl } from "./email";
 import { influencerTier } from "./constants";
 import { DealError } from "./deals";
 
-export type Provider = "YOUTUBE" | "INSTAGRAM" | "TIKTOK";
+export type Provider = "YOUTUBE" | "INSTAGRAM" | "TIKTOK" | "TWITCH" | "PINTEREST" | "THREADS";
 type Stats = { providerUserId: string; handle: string; url: string; followers: number; stats: { posts?: number; likes?: number; views?: number; following?: number } };
 type Tokens = { access: string; refresh?: string | null; expiresIn?: number | null };
 
@@ -47,9 +53,29 @@ const CFG = {
     token: () => url("https://open.tiktokapis.com/v2/oauth/token/", "/tiktok/token"),
     scope: "user.info.basic,user.info.profile,user.info.stats",
   },
+  TWITCH: {
+    id: () => process.env.TWITCH_CLIENT_ID, secret: () => process.env.TWITCH_CLIENT_SECRET,
+    authorize: () => url("https://id.twitch.tv/oauth2/authorize", "/twitch/auth"),
+    token: () => url("https://id.twitch.tv/oauth2/token", "/twitch/token"),
+    scope: "moderator:read:followers",
+  },
+  PINTEREST: {
+    id: () => process.env.PINTEREST_APP_ID, secret: () => process.env.PINTEREST_APP_SECRET,
+    authorize: () => url("https://www.pinterest.com/oauth/", "/pinterest/auth"),
+    token: () => url("https://api.pinterest.com/v5/oauth/token", "/pinterest/token"),
+    scope: "user_accounts:read",
+  },
+  THREADS: {
+    id: () => process.env.THREADS_APP_ID, secret: () => process.env.THREADS_APP_SECRET,
+    authorize: () => url("https://threads.net/oauth/authorize", "/threads/auth"),
+    token: () => url("https://graph.threads.net/oauth/access_token", "/threads/token"),
+    scope: "threads_basic,threads_manage_insights",
+  },
 } as const;
 
-export const PROVIDERS: Provider[] = ["INSTAGRAM", "TIKTOK", "YOUTUBE"];
+export const PROVIDERS: Provider[] = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "TWITCH", "THREADS", "PINTEREST"];
+/** Redes com conexão oficial, agrupadas para a tela (streaming separado) */
+export const STREAMING: string[] = ["TWITCH", "KICK", "YOUTUBE"];
 export const providerEnabled = (p: Provider) => Boolean(CFG[p].id() && CFG[p].secret());
 export const enabledProviders = () => PROVIDERS.filter(providerEnabled);
 export const redirectUri = (p: Provider) => `${appUrl()}/api/social/callback/${p.toLowerCase()}`;
@@ -81,8 +107,8 @@ export function authorizeUrl(p: Provider, state: string) {
   return `${c.authorize()}?${q}`;
 }
 
-async function form(u: string, body: Record<string, string>) {
-  const r = await fetch(u, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000) });
+async function form(u: string, body: Record<string, string>, extra: Record<string, string> = {}) {
+  const r = await fetch(u, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", ...extra }, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new DealError(`A rede recusou a conexão (${j.error_description ?? j.error?.message ?? j.error ?? r.status}).`);
   return j;
@@ -107,9 +133,20 @@ async function exchange(p: Provider, code: string): Promise<Tokens> {
     const long = await getJson(`${url("https://graph.instagram.com/access_token", "/instagram/long")}?${new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: c.secret()!, access_token: short.access_token })}`);
     return { access: long.access_token, expiresIn: long.expires_in };
   }
+  if (p === "PINTEREST") {
+    // Pinterest exige as credenciais do app no cabeçalho (Basic)
+    const j = await form(c.token(), { grant_type: "authorization_code", code, redirect_uri: redirectUri(p) }, basic(p));
+    return { access: j.access_token, refresh: j.refresh_token, expiresIn: j.expires_in };
+  }
+  if (p === "THREADS") {
+    const short = await form(c.token(), { client_id: c.id()!, client_secret: c.secret()!, grant_type: "authorization_code", redirect_uri: redirectUri(p), code });
+    const long = await getJson(`${url("https://graph.threads.net/access_token", "/threads/long")}?${new URLSearchParams({ grant_type: "th_exchange_token", client_secret: c.secret()!, access_token: short.access_token })}`);
+    return { access: long.access_token, expiresIn: long.expires_in };
+  }
   const j = await form(c.token(), { client_id: c.id()!, client_secret: c.secret()!, code, grant_type: "authorization_code", redirect_uri: redirectUri(p) });
   return { access: j.access_token, refresh: j.refresh_token, expiresIn: j.expires_in };
 }
+const basic = (p: Provider) => ({ Authorization: `Basic ${Buffer.from(`${CFG[p].id()}:${CFG[p].secret()}`).toString("base64")}` });
 
 async function refresh(p: Provider, row: typeof socialAccounts.$inferSelect): Promise<Tokens | null> {
   const c = CFG[p];
@@ -118,7 +155,15 @@ async function refresh(p: Provider, row: typeof socialAccounts.$inferSelect): Pr
     const j = await getJson(`${url("https://graph.instagram.com/refresh_access_token", "/instagram/refresh")}?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: at })}`);
     return { access: j.access_token, expiresIn: j.expires_in };
   }
+  if (p === "THREADS" && at) {
+    const j = await getJson(`${url("https://graph.threads.net/refresh_access_token", "/threads/refresh")}?${new URLSearchParams({ grant_type: "th_refresh_token", access_token: at })}`);
+    return { access: j.access_token, expiresIn: j.expires_in };
+  }
   if (!rt) return null;
+  if (p === "PINTEREST") {
+    const j = await form(c.token(), { grant_type: "refresh_token", refresh_token: rt }, basic(p));
+    return { access: j.access_token, refresh: j.refresh_token ?? rt, expiresIn: j.expires_in };
+  }
   const j = p === "TIKTOK"
     ? await form(c.token(), { client_key: c.id()!, client_secret: c.secret()!, grant_type: "refresh_token", refresh_token: rt })
     : await form(c.token(), { client_id: c.id()!, client_secret: c.secret()!, grant_type: "refresh_token", refresh_token: rt });
@@ -139,6 +184,24 @@ async function fetchStats(p: Provider, access: string): Promise<Stats> {
     const j = await getJson(`${url("https://graph.instagram.com/me", "/instagram/me")}?fields=user_id,username,followers_count,follows_count,media_count,account_type&access_token=${encodeURIComponent(access)}`);
     return { providerUserId: String(j.user_id ?? j.id), handle: `@${j.username}`, url: `https://instagram.com/${j.username}`,
       followers: Number(j.followers_count ?? 0), stats: { posts: j.media_count, following: j.follows_count } };
+  }
+  if (p === "TWITCH") {
+    const h = { Authorization: `Bearer ${access}`, "Client-Id": CFG.TWITCH.id()! };
+    const me = (await getJson(url("https://api.twitch.tv/helix/users", "/twitch/users"), h)).data?.[0];
+    if (!me) throw new DealError("A Twitch não devolveu os dados do canal.");
+    const f = await getJson(`${url("https://api.twitch.tv/helix/channels/followers", "/twitch/followers")}?broadcaster_id=${me.id}&first=1`, h);
+    return { providerUserId: me.id, handle: `@${me.login}`, url: `https://twitch.tv/${me.login}`, followers: Number(f.total ?? 0), stats: {} };
+  }
+  if (p === "PINTEREST") {
+    const j = await getJson(url("https://api.pinterest.com/v5/user_account", "/pinterest/me"), { Authorization: `Bearer ${access}` });
+    return { providerUserId: String(j.id ?? j.username), handle: `@${j.username}`, url: `https://pinterest.com/${j.username}`,
+      followers: Number(j.follower_count ?? 0), stats: { views: j.monthly_views, posts: j.pin_count, following: j.following_count } };
+  }
+  if (p === "THREADS") {
+    const me = await getJson(`${url("https://graph.threads.net/v1.0/me", "/threads/me")}?fields=id,username&access_token=${encodeURIComponent(access)}`);
+    const ins = await getJson(`${url(`https://graph.threads.net/v1.0/${me.id}/threads_insights`, "/threads/insights")}?metric=followers_count&access_token=${encodeURIComponent(access)}`);
+    const followers = Number(ins.data?.find((d: { name: string }) => d.name === "followers_count")?.total_value?.value ?? 0);
+    return { providerUserId: String(me.id), handle: `@${me.username}`, url: `https://threads.net/@${me.username}`, followers, stats: {} };
   }
   const j = await getJson(`${url("https://open.tiktokapis.com/v2/user/info/", "/tiktok/me")}?fields=open_id,username,display_name,follower_count,following_count,likes_count,video_count`, { Authorization: `Bearer ${access}` });
   const u = j.data?.user;
@@ -185,7 +248,7 @@ export async function syncAccount(row: typeof socialAccounts.$inferSelect) {
   if (!row.verified || !PROVIDERS.includes(p) || !providerEnabled(p)) return;
   try {
     let access = open(row.accessToken);
-    const soon = row.tokenExpiresAt && row.tokenExpiresAt.getTime() - Date.now() < (p === "INSTAGRAM" ? 7 * 86400_000 : 10 * 60_000);
+    const soon = row.tokenExpiresAt && row.tokenExpiresAt.getTime() - Date.now() < (p === "INSTAGRAM" || p === "THREADS" ? 7 * 86400_000 : 10 * 60_000);
     let patch: Partial<typeof socialAccounts.$inferInsert> = {};
     if (!access || soon) {
       const t = await refresh(p, row);

@@ -30,9 +30,9 @@ export default function PrivacyPage() {
       <h2 id="coletamos">2. Que dados coletamos</h2>
       <ul>
         <li><b>Cadastro:</b> nome, e-mail, senha (guardada de forma criptografada, nem nós conseguimos ler), cidade e estado, tipo de conta e, para criadores, data de nascimento (e dados do responsável, se for menor de idade).</li>
-        <li><b>Perfil de criador:</b> @ nas redes, nichos, redes e seguidores, engajamento, informações de público, preços, serviços, portfólio, fotos. Se você <b>conectar</b> Instagram, TikTok ou YouTube, recebemos da própria rede só dados públicos da conta (nome de usuário, seguidores, número de publicações, curtidas/visualizações) e um código de acesso de leitura, guardado criptografado. Você pode desconectar quando quiser.</li>
+        <li><b>Perfil de criador:</b> @ nas redes, nichos, redes e seguidores, engajamento, informações de público, preços, serviços, portfólio, fotos. Se você <b>conectar</b> Instagram, TikTok, YouTube, Twitch, Threads ou Pinterest, recebemos da própria rede só dados públicos da conta (nome de usuário, seguidores, número de publicações, curtidas/visualizações) e um código de acesso de leitura, guardado criptografado. Você pode desconectar quando quiser.</li>
         <li><b>Perfil de marca ou agência:</b> nome da empresa, segmento, verba mensal informada, site e redes, descrição.</li>
-        <li><b>Uso da plataforma:</b> propostas, mensagens do chat das parcerias e das collabs, contratos e assinaturas (com data e hora), entregas, roteiros, resultados enviados, avaliações, publicações no feed, favoritos e seguidores.</li>
+        <li><b>Uso da plataforma:</b> propostas, mensagens do chat das parcerias, das collabs e das conversas entre criadores, hypes dados e recebidos, plano assinado, contratos e assinaturas (com data e hora), entregas, roteiros, resultados enviados, avaliações, publicações no feed, favoritos e seguidores.</li>
         <li><b>Financeiro:</b> CPF ou CNPJ de quem paga, chave Pix de quem saca, depósitos, liberações, saques, taxas, cupons e vendas registradas pelas marcas. Dados de cartão são digitados direto no Asaas e nunca passam pela Influ.</li>
         <li><b>Contato opcional:</b> telefone de WhatsApp, só se você informar e autorizar.</li>
         <li><b>Técnicos:</b> registros de erro do sistema (com a página e a conta envolvidas) e dados de acesso necessários para segurança, como tentativas de login.</li>
@@ -50,16 +50,16 @@ export default function PrivacyPage() {
       </ul>
 
       <h2 id="publico">4. O que fica visível para outros usuários</h2>
-      <p>Seu perfil público (nome ou nome da empresa, foto, cidade, nichos, redes, seguidores declarados, serviços, portfólio, avaliações, publicações e os números comprovados) aparece para usuários logados dos níveis que podem ver você. <b>Não</b> mostramos seu e-mail, telefone, saldo ou dados de pagamento. O chat de uma parceria só é visto pelas partes dela, pela agência autorizada e pela equipe da Influ em caso de disputa ou denúncia.</p>
+      <p>Seu perfil público (nome ou nome da empresa, foto, cidade, nichos, redes, seguidores declarados, serviços, portfólio, avaliações, publicações, número de hypes e os números comprovados) aparece para usuários logados dos níveis que podem ver você. Os dados detalhados de público (faixas etárias e cidade principal) aparecem para marcas do plano Pro. Se você salvar alguém nos favoritos, essa pessoa vê o número de quem a salvou e, se for assinante Pro, vê também o seu nome. <b>Não</b> mostramos seu e-mail, telefone, saldo ou dados de pagamento. O chat de uma parceria só é visto pelas partes dela, pela agência autorizada e pela equipe da Influ em caso de disputa ou denúncia.</p>
 
       <h2 id="ia">5. Inteligência artificial</h2>
-      <p>Usamos um serviço de inteligência artificial para: entender buscas escritas em linguagem natural, sugerir briefings de campanha, resumir o escopo combinado, conferir se uma entrega bate com o contrato, explicar a compatibilidade entre uma marca e um criador e ajudar a moderar mensagens. Enviamos só o texto necessário para cada tarefa, sem e-mail, telefone ou dados de pagamento. As sugestões da IA não tomam decisões sozinhas sobre você: contratos, aprovações e disputas são decididos por pessoas.</p>
+      <p>Usamos um serviço de inteligência artificial para: entender buscas escritas em linguagem natural, sugerir briefings de campanha, reescrever e resumir descrições quando você pede (&ldquo;Melhorar com IA&rdquo;), resumir o escopo combinado, conferir se uma entrega bate com o contrato, explicar a compatibilidade entre uma marca e um criador e ajudar a moderar mensagens. Enviamos só o texto necessário para cada tarefa, sem e-mail, telefone ou dados de pagamento. As sugestões da IA não tomam decisões sozinhas sobre você: contratos, aprovações e disputas são decididos por pessoas.</p>
 
       <h2 id="compartilhamos">6. Com quem compartilhamos</h2>
       <p><b>Não vendemos dados pessoais.</b> Compartilhamos apenas o necessário com:</p>
       <ul>
         <li><b>A outra parte da parceria</b> (e a agência autorizada), para que a parceria aconteça.</li>
-        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), conexão de redes sociais (Meta/Instagram, TikTok e Google/YouTube, só quando você conecta), inteligência artificial (Groq), monitoramento de erros (Sentry, quando ativo) e pagamentos (Asaas, que recebe nome, CPF/CNPJ e e-mail de quem paga e a chave Pix de quem saca). Eles só podem usar os dados para prestar o serviço à Influ.</li>
+        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), conexão de redes sociais (Meta/Instagram e Threads, TikTok, Google/YouTube, Twitch e Pinterest, só quando você conecta), inteligência artificial (Groq), monitoramento de erros (Sentry, quando ativo) e pagamentos (Asaas, que recebe nome, CPF/CNPJ e e-mail de quem paga e a chave Pix de quem saca). Eles só podem usar os dados para prestar o serviço à Influ.</li>
         <li><b>Autoridades</b>, quando houver obrigação legal ou ordem judicial.</li>
       </ul>
 

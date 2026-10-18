@@ -19,6 +19,13 @@ import { SuccessCases } from "@/components/success-cases";
 import { PostCard } from "@/components/post-card";
 import { onboardingFor } from "@/lib/onboarding";
 import { OnboardingCard } from "@/components/onboarding-card";
+import { pickSponsored } from "@/lib/sponsored";
+import { SponsoredTile } from "@/components/sponsored";
+import { trending } from "@/lib/hype";
+import { TrendingRail } from "@/components/plan-ui";
+import { WhoSaved } from "@/components/who-saved";
+import { openForCreator } from "@/lib/distributed";
+import { DistCard } from "@/components/dist-card";
 
 export const metadata = { title: "Início" };
 
@@ -47,6 +54,7 @@ export default async function Inicio() {
   const near = !isBrand ? await listNearby(tier, me.city, me.state) : null;
   const small = !isBrand && (tier === "BRONZE" || tier === "PRATA");
   const collabsOpen = !isBrand ? await listOpenCollabs(tier, 10) : [];
+  const distOpen = !isBrand ? await openForCreator(me, 10) : [];
   const nearSection = near && (near.campaigns.length > 0 || near.brands.length > 0) && (
     <section>
       <SectionHead title={`📍 Perto de você${near.scope === "cidade" && me.city ? ` em ${me.city}` : me.state ? ` em ${me.state}` : ""}`}
@@ -68,6 +76,12 @@ export default async function Inicio() {
     NEGOCIACAO: "Negociação aberta", CONTRATO_PENDENTE: "Falta sua assinatura", AGUARDANDO_PAGAMENTO: "Faça o depósito",
     EM_EXECUCAO: "Publique e envie a entrega", ENTREGUE: "Revise a entrega",
   };
+  // patrocinados (no máx. 2 por página) e a faixa da comunidade
+  const [ads, trendCreators, trendBrands] = await Promise.all([
+    pickSponsored({ id: me.id, role: me.role, tier }, 2),
+    trending("INFLUENCER", tier, 10),
+    !isBrand ? trending("BRAND", tier, 10) : Promise.resolve([]),
+  ]);
   const [activeBoost] = await db.select().from(boosts).where(and(eq(boosts.userId, me.id), gt(boosts.endsAt, new Date()))).limit(1);
 
   return (
@@ -95,6 +109,22 @@ export default async function Inicio() {
             })}
           </ul>
         </section>
+      )}
+
+      <WhoSaved me={me} />
+
+      {distOpen.length > 0 && (
+        <section>
+          <SectionHead title="🧩 Vagas pagas para o seu nível" sub="Campanhas distribuídas: o dinheiro já está depositado. Entrou, produziu, recebeu." href="/distribuidas" />
+          <div className="rail">{distOpen.map((c) => <DistCard key={c.id} c={c} />)}</div>
+        </section>
+      )}
+      {isBrand && (
+        <Link href="/distribuidas" className="flex flex-wrap items-center gap-4 rounded-[24px] border-2 border-dashed border-brand/40 bg-white p-5">
+          <span className="text-4xl" aria-hidden>🧩</span>
+          <span className="min-w-0 flex-1"><b className="display block text-xl">Campanha distribuída</b><span className="text-sm text-mute">Divida uma verba entre dezenas de micro e pequenos criadores, de qualquer nível. Um termo, um depósito, um painel.</span></span>
+          <span className="btn">Conhecer</span>
+        </Link>
       )}
 
       {small && nearSection}
@@ -126,8 +156,14 @@ export default async function Inicio() {
       {/* serviços: o "cardápio" */}
       <section>
         <SectionHead title="Serviços em alta" sub="Divulgações prontas para contratar, com preço e prazo" href="/explorar?tab=servicos" />
-        <div className="rail">{services.map((s) => <ServiceCard key={s.id} s={s} />)}</div>
+        <div className="rail">
+          {services.map((s, i) => [<ServiceCard key={s.id} s={s} />, i === 2 && ads[0] ? <SponsoredTile key="ad0" ad={ads[0]} /> : null])}
+          {services.length < 3 && ads[0] && <SponsoredTile ad={ads[0]} />}
+        </div>
       </section>
+
+      <TrendingRail items={trendCreators} title={isBrand ? "🔥 Criadores em alta pela comunidade" : "🔥 Criadores em alta"} />
+      {trendBrands.length > 0 && <TrendingRail items={trendBrands} title="🔥 Marcas queridinhas da comunidade" />}
 
       {/* Top influ (Figma) */}
       <section>
@@ -159,7 +195,9 @@ export default async function Inicio() {
       {/* Top marcas (Figma) */}
       <section>
         <SectionHead title="Top marcas" sub="Marcas do seu nível com campanhas na Influ" href="/explorar?tab=marcas" />
-        <div className="rail">{brands.map((b) => <BrandTile key={b.id} b={b} />)}</div>
+        <div className="rail">
+          {brands.map((b, i) => [<BrandTile key={b.id} b={b} />, i === 3 && ads[1] ? <SponsoredTile key="ad1" ad={ads[1]} /> : null])}
+        </div>
       </section>
 
       <SuccessCases items={cases} />

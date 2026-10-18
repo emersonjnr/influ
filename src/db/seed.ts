@@ -19,7 +19,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     const r = await db.execute(sql`select count(*)::int as n from users`);
     if ((r.rows[0] as { n: number }).n > 0) return { skipped: true, message: "Banco já tem dados, seed ignorado." };
   }
-  await db.execute(sql`TRUNCATE rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
+  await db.execute(sql`TRUNCATE distributed_applications, distributed_campaigns, brand_products, hypes, peer_messages, peer_threads, rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
 
   const pass = await bcrypt.hash("influ123", 10);
   const days = (n: number) => new Date(Date.now() + n * 86400_000);
@@ -450,6 +450,9 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     guardian_relation = 'Mãe', guardian_consent_at = now() - interval '20 days', guardian_consent_meta = 'demonstração'
     where id = (select id from users where role = 'INFLUENCER' and email like '%@demo.influ.app' order by email limit 1 offset 3)`);
 
+  // planos Pro, hype da comunidade, campanha agendada e conversa entre criadores
+  await seedPlansAndCommunity();
+
   // contas da demo já aceitaram os Termos (a versão atual)
   const { TERMS_VERSION } = await import("../lib/legal");
   await db.execute(sql`update users set terms_version = ${TERMS_VERSION}, terms_accepted_at = created_at`);
@@ -459,6 +462,134 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     message: `✔ ${INF.length + extra.influencers} influenciadores, ${BR.length + extra.brands} marcas, ${extra.agencies} agências, ${extra.deals + 12} parcerias (6 meses). ` +
       "Contas de demonstração (senha influ123): influencer@influ.app · marca@influ.app · agencia@influ.app · admin@influ.app",
   };
+}
+
+/**
+ * Demonstração dos recursos de planos e comunidade:
+ *  - ~15% dos criadores e ~25% das marcas são Pro (com 6 meses de mensalidades no extrato → MRR no painel);
+ *    as contas principais (Lari e Padaria) continuam no Grátis para mostrar os limites; o Studio Vitta é Pro;
+ *  - hypes dos últimos 7 dias (no máximo 3 por conta, como na regra);
+ *  - "Sobre" (resumo) nas campanhas e uma campanha agendada do Studio Vitta;
+ *  - uma conversa entre criadoras já aberta e um convite esperando a Lari.
+ */
+export async function seedPlansAndCommunity() {
+  const { db } = await import("./index");
+  // as contas principais da demo "existem" há alguns meses (o hype exige conta com 3+ dias)
+  await db.execute(sql`update users set created_at = now() - interval '120 days' where email similar to '%@(demo.)?influ.app' and created_at > now() - interval '3 days'`);
+  await db.execute(sql`update users set plan = 'PRO', plan_until = now() + interval '18 days', plan_auto_renew = true
+    where email = 'studiovittapilates@demo.influ.app'
+       or (email similar to '%@(demo|gen).influ.app' and role = 'INFLUENCER' and birth_date is null and abs(hashtext(id)) % 100 < 12)
+       or (email similar to '%@(demo|gen).influ.app' and role = 'BRAND' and abs(hashtext(id)) % 100 < 22)`);
+  // mensalidades pagas nos últimos meses (receita recorrente crescendo)
+  await db.execute(sql`insert into transactions (id, user_id, type, amount, description, created_at)
+    select gen_random_uuid()::text, u.id, 'ASSINATURA', case when u.role = 'BRAND' then -9900 else -2990 end, 'Plano Pro: renovação', now() - (m || ' months')::interval - interval '12 days'
+    from users u cross join generate_series(0, 5) m
+    where u.plan = 'PRO' and m <= abs(hashtext(u.id)) % 6`);
+  // hypes: cada conta dá até 3, com alguns perfis bem mais queridos que outros
+  await db.execute(sql`with givers as (
+      select id, row_number() over () as rn from users where role in ('INFLUENCER','BRAND') and email similar to '%@(demo|gen).influ.app' and birth_date is null and abs(hashtext(id || 'h')) % 100 < 45
+    ), targets as (
+      select id, row_number() over (order by abs(hashtext(id || 't'))) as rk from users where role in ('INFLUENCER','BRAND') and deleted_at is null
+    )
+    insert into hypes (id, from_user_id, target_user_id, created_at)
+    select gen_random_uuid()::text, g.id, t.id, now() - ((abs(hashtext(g.id || k)) % 140) || ' hours')::interval
+    from givers g cross join generate_series(1, 3) k
+    join targets t on t.rk = 1 + (abs(hashtext(g.id || k::text)) % 12) * (1 + k % 2)
+    where t.id <> g.id
+    on conflict do nothing`);
+  await db.execute(sql`delete from hypes h using hypes h2 where h.from_user_id = h2.from_user_id and h.target_user_id = h2.target_user_id and h.id > h2.id`);
+  await db.execute(sql`insert into hypes (id, from_user_id, target_user_id, created_at)
+    select gen_random_uuid()::text, u.id, (select id from users where email = 'influencer@influ.app'), now() - interval '2 days'
+    from users u where u.email like '%@demo.influ.app' and u.role = 'BRAND'
+      and (select count(*) from hypes h where h.from_user_id = u.id) < 3
+      and not exists (select 1 from hypes h where h.from_user_id = u.id and h.target_user_id = (select id from users where email = 'influencer@influ.app'))
+    order by u.email limit 4`);
+  // catálogo de produtos: Padaria e Studio Vitta (as duas contas de demonstração de marca)
+  await db.execute(sql`insert into brand_products (id, brand_id, name, description, price, url, created_at)
+    select gen_random_uuid()::text, b.id, x.name, x.descr, x.price, null, now() - interval '30 days'
+    from brand_profiles b join users u on u.id = b.user_id
+    join (values
+      ('marca@influ.app', 'Café colonial para 2', 'Mesa completa de domingo: pães, bolos, frios e café passado.', 8900),
+      ('marca@influ.app', 'Pão de fermentação natural', 'Fermentação de 24h, casca crocante. O mais pedido da casa.', 1800),
+      ('marca@influ.app', 'Bolo de cenoura com chocolate', 'Receita da família desde 1998.', 3500),
+      ('studiovittapilates@demo.influ.app', 'Aula experimental de pilates', 'Aula individual de 50 minutos com avaliação postural.', 0),
+      ('studiovittapilates@demo.influ.app', 'Plano mensal 2x por semana', 'Pilates em aparelhos, turmas de até 3 alunos.', 32000),
+      ('studiovittapilates@demo.influ.app', 'Kit garrafinha + toalha Vitta', 'Brinde para alunos novos.', 6900)
+    ) as x(email, name, descr, price) on x.email = u.email`);
+  await db.execute(sql`update brand_products set price = null where price = 0`);
+  // a campanha do café colonial já usa os produtos do catálogo
+  await db.execute(sql`update campaigns c set product_ids = (select array_agg(p.id order by p.price desc nulls last) from brand_products p where p.brand_id = c.brand_id and p.name in ('Café colonial para 2', 'Pão de fermentação natural'))
+    where c.brand_id = (select b.id from brand_profiles b join users u on u.id = b.user_id where u.email = 'marca@influ.app') and c.title ilike '%café colonial%'`);
+
+  // campanhas distribuídas: uma marca Diamante (automática, já com criadores) e o Studio Vitta (escolhe os candidatos)
+  await seedDistributed();
+
+  // resumo ("Sobre") nas campanhas: a primeira frase da descrição
+  await db.execute(sql`update campaigns set summary = left(split_part(description, '. ', 1), 180) where summary is null and description <> ''`);
+  // campanha agendada (recurso Pro) do Studio Vitta
+  await db.execute(sql`insert into campaigns (id, brand_id, title, description, summary, deliverables, niches, platforms, budget, tier, open, publish_at, created_at)
+    select gen_random_uuid()::text, b.id, 'Semana do Pilates de Verão', 'Vamos lançar a turma de verão com aula experimental grátis. Buscamos criadoras de fitness e bem-estar de Joinville.',
+      'Lançamento da turma de verão com aula experimental grátis.', E'- 1 Reels mostrando a aula experimental\n- 3 stories com o link de agendamento\n- Prazo: 7 dias após o depósito',
+      array['fitness','saúde'], array['INSTAGRAM','TIKTOK'], 80000, b.tier, true, now() + interval '3 days', now()
+    from brand_profiles b join users u on u.id = b.user_id where u.email = 'studiovittapilates@demo.influ.app'`);
+  // conversas entre criadoras (adultas): uma aberta, um convite para a Lari
+  await db.execute(sql`with a as (select id from users where email like '%@demo.influ.app' and role = 'INFLUENCER' and birth_date is null order by email limit 2),
+    lari as (select id from users where email = 'influencer@influ.app'),
+    t1 as (insert into peer_threads (id, from_user_id, to_user_id, topic, status, created_at)
+      select gen_random_uuid()::text, (select id from a limit 1), (select id from lari), 'Bora gravar um Reels juntas de café da manhã fit em Joinville? Uma receita no perfil de cada uma.', 'ACEITO', now() - interval '2 days' returning id, from_user_id, to_user_id)
+    insert into peer_messages (id, thread_id, sender_id, content, created_at)
+    select gen_random_uuid()::text, t1.id, t1.from_user_id, 'Oi Lari! Pensei em gravar no sábado de manhã. Topa?', now() - interval '2 days' from t1
+    union all select gen_random_uuid()::text, t1.id, t1.to_user_id, 'Topo! Eu levo a tapioca, você leva o café 😄', now() - interval '1 day' from t1`);
+  await db.execute(sql`insert into peer_threads (id, from_user_id, to_user_id, topic, status, created_at)
+    select gen_random_uuid()::text, (select id from users where email like '%@demo.influ.app' and role = 'INFLUENCER' and birth_date is null order by email limit 1 offset 1),
+      (select id from users where email = 'influencer@influ.app'), 'Collab de desafio de 7 dias de treino em casa: eu no TikTok, você no Instagram, marcando uma à outra.', 'PENDENTE', now() - interval '3 hours'`);
+}
+
+async function seedDistributed() {
+  const { db } = await import("./index");
+  const terms = "TERMO DE ADESÃO — CAMPANHA DISTRIBUÍDA (demonstração). Cada criador que adere assina este termo; o valor da vaga já está depositado e retido pela Influ até a aprovação da entrega.";
+  await db.execute(sql`update users set plan = 'PRO', plan_until = now() + interval '25 days'
+    where id = (select u.id from users u join brand_profiles b on b.user_id = u.id where b.tier = 'DIAMANTE' and u.email similar to '%@(demo|gen).influ.app' order by u.email limit 1)`);
+  await db.execute(sql`with b as (select u.id, b.company_name from users u join brand_profiles b on b.user_id = u.id where b.tier = 'DIAMANTE' and u.email similar to '%@(demo|gen).influ.app' order by u.email limit 1)
+    insert into distributed_campaigns (id, brand_id, title, summary, description, deliverables, platforms, niches, amount_per_slot, slots, target_tiers, approval, deadline_days, funded, contract_text, contract_hash, brand_signed_at, brand_sign_meta, created_at)
+    select 'dist-demo-diamante', b.id, 'Lançamento nacional: conta digital sem tarifa',
+      'Dezenas de criadores mostrando como abriram a conta em 5 minutos.',
+      'Queremos criadores reais, de todas as regiões, contando a experiência de abrir a conta pelo celular. Tom leve, sem roteiro decorado.',
+      E'- 1 Reels de até 45 s abrindo a conta\n- 2 stories com o link do convite\n- Marcar a marca e usar #publi',
+      array['INSTAGRAM','TIKTOK'], array['finanças','lifestyle'], 15000, 40, array['BRONZE','PRATA'], 'AUTO', 10, 600000,
+      ${terms}, md5(${terms}), now() - interval '6 days', 'demonstração', now() - interval '6 days' from b`);
+  await db.execute(sql`insert into transactions (id, user_id, type, amount, description, created_at)
+    select gen_random_uuid()::text, brand_id, 'RETENCAO', -funded, 'Verba reservada: campanha distribuída "' || title || '" (' || slots || ' vagas)', created_at from distributed_campaigns where id = 'dist-demo-diamante'`);
+  // 7 criadores Bronze/Prata já entraram: em produção, entregues e concluídos
+  await db.execute(sql`with c as (select * from distributed_campaigns where id = 'dist-demo-diamante'),
+    inf as (select u.id, row_number() over (order by u.email) rn from users u join influencer_profiles p on p.user_id = u.id
+      where p.tier in ('BRONZE','PRATA') and u.email like '%@gen.influ.app' and u.birth_date is null limit 7)
+    insert into deals (id, influencer_id, brand_id, created_by_id, distributed_id, title, deliverables, platform, amount, status,
+      contract_text, contract_hash, brand_signed_at, influencer_signed_at, escrow_amount, paid_at, deadline,
+      delivery_url, delivered_at, auto_release_at, completed_at, metrics_reach, metrics_views, metrics_submitted_at, created_at, updated_at)
+    select gen_random_uuid()::text, inf.id, c.brand_id, inf.id, c.id, c.title, c.deliverables, 'INSTAGRAM', c.amount_per_slot,
+      (case when inf.rn <= 3 then 'CONCLUIDA' when inf.rn <= 5 then 'ENTREGUE' else 'EM_EXECUCAO' end)::deal_status,
+      c.contract_text, c.contract_hash, c.brand_signed_at, now() - (inf.rn || ' days')::interval,
+      case when inf.rn <= 3 then 0 else c.amount_per_slot end, now() - (inf.rn || ' days')::interval, now() + ((10 - inf.rn) || ' days')::interval,
+      case when inf.rn <= 5 then 'https://instagram.com/p/demo' || inf.rn end,
+      case when inf.rn <= 5 then now() - interval '1 day' end,
+      case when inf.rn between 4 and 5 then now() + interval '2 days' end,
+      case when inf.rn <= 3 then now() - interval '12 hours' end,
+      case when inf.rn <= 3 then 4000 + inf.rn * 1700 end, case when inf.rn <= 3 then 9000 + inf.rn * 3100 end,
+      case when inf.rn <= 3 then now() - interval '6 hours' end, now() - (inf.rn || ' days')::interval, now()
+    from inf, c`);
+  // Studio Vitta (Marca Pro da demo): a marca escolhe os candidatos
+  await db.execute(sql`insert into distributed_campaigns (id, brand_id, title, summary, description, deliverables, platforms, niches, amount_per_slot, slots, target_tiers, approval, deadline_days, funded, contract_text, contract_hash, brand_signed_at, brand_sign_meta, created_at)
+    select 'dist-demo-vitta', u.id, 'Desafio 7 dias de pilates em casa', 'Criadoras mostrando a rotina de 7 dias com exercícios do Studio Vitta.',
+      'Vamos enviar uma série de 7 exercícios curtos. A ideia é mostrar a evolução na semana, de forma leve e real.',
+      E'- 3 stories ao longo da semana\n- 1 Reels no 7º dia com o antes e depois\n- Usar #publi e marcar o Studio',
+      array['INSTAGRAM'], array['fitness','saúde'], 8000, 15, array['BRONZE','PRATA'], 'MANUAL', 14, 120000, ${terms}, md5(${terms}), now() - interval '1 day', 'demonstração', now() - interval '1 day'
+    from users u where u.email = 'studiovittapilates@demo.influ.app'`);
+  await db.execute(sql`insert into transactions (id, user_id, type, amount, description, created_at)
+    select gen_random_uuid()::text, brand_id, 'RETENCAO', -funded, 'Verba reservada: campanha distribuída "' || title || '" (' || slots || ' vagas)', created_at from distributed_campaigns where id = 'dist-demo-vitta'`);
+  await db.execute(sql`insert into distributed_applications (id, distributed_id, influencer_id, message, created_at)
+    select gen_random_uuid()::text, 'dist-demo-vitta', u.id, 'Faço conteúdo de treino em casa e meu público é 80% feminino!', now() - interval '5 hours'
+    from users u join influencer_profiles p on p.user_id = u.id where p.niches && array['fitness'] and p.tier in ('BRONZE','PRATA') and u.birth_date is null and u.email like '%@gen.influ.app' order by u.email limit 3`);
 }
 
 /** Perfis fictícios sem foto recebem ilustrações (veja src/lib/illustrations.ts). Fotos que já existem não mudam. */

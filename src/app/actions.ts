@@ -7,16 +7,16 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db, users, agencyProfiles, loginAttempts, influencerProfiles, brandProfiles, campaigns, offers, portfolioItems, socialAccounts, favorites } from "@/db";
+import { db, users, agencyProfiles, loginAttempts, influencerProfiles, brandProfiles, campaigns, offers, portfolioItems, socialAccounts, favorites, brandProducts } from "@/db";
 import { cleanText } from "@/lib/moderation";
 import type { SocialLinks } from "@/db/schema";
 import { createSession, destroySession, requireUser, type CurrentUser } from "@/lib/auth";
-import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS } from "@/lib/constants";
+import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS, brl } from "@/lib/constants";
 import { saveImage } from "@/lib/media";
 import { buyBoost } from "@/lib/boosts";
 import * as D from "@/lib/deals";
 import * as S from "@/lib/social";
-import { generateBriefing } from "@/lib/ai";
+import { generateBriefing, formatDescription } from "@/lib/ai";
 import { welcome, markRead } from "@/lib/notify";
 import { requestReset, resetPassword } from "@/lib/password-reset";
 import { buyCreditPack, CREDIT_PACK } from "@/lib/quota";
@@ -32,6 +32,12 @@ import * as PAY from "@/lib/payments";
 import { clientIp, rateLimit, safeHttpUrl } from "@/lib/security";
 import { isBlocked, blockedMessage } from "@/lib/account-status";
 import * as MOD from "@/lib/moderation-admin";
+import { planLimits } from "@/lib/plans";
+import * as SUB from "@/lib/subscription";
+import * as HY from "@/lib/hype";
+import * as PEER from "@/lib/peer";
+import * as PROD from "@/lib/products";
+import * as DIST from "@/lib/distributed";
 
 export type ActionState = { error?: string; ok?: string; data?: Record<string, unknown> } | undefined;
 
@@ -270,6 +276,9 @@ export async function addPortfolioAction(_: ActionState, fd: FormData): Promise<
   return guard(async () => {
     const me = await requireUser();
     if (!str(fd, "title")) return { error: "Dê um título ao trabalho." };
+    const maxP = planLimits(me).portfolio;
+    const [{ n: nP }] = await db.select({ n: sql<number>`count(*)::int` }).from(portfolioItems).where(eq(portfolioItems.userId, me.id));
+    if (nP >= maxP) return { error: `Seu plano mostra até ${maxP} trabalhos no portfólio. Apague um ou assine o Pro para mostrar até 30.` };
     const imageUrl = await saveImage(me.id, fd.get("image"));
     const url = safeHttpUrl(str(fd, "url"));
     await db.insert(portfolioItems).values({
@@ -338,6 +347,7 @@ export async function saveOfferAction(_: ActionState, fd: FormData): Promise<Act
       if (!o || o.influencerId !== me.influencer.id) return { error: "Serviço não encontrado." };
       await db.update(offers).set(values).where(eq(offers.id, id));
     } else {
+      await assertOfferSlot(me);
       await db.insert(offers).values({ ...values, influencerId: me.influencer.id });
     }
     revalidatePath("/perfil", "layout");
@@ -345,11 +355,23 @@ export async function saveOfferAction(_: ActionState, fd: FormData): Promise<Act
   });
 }
 
-export async function toggleOfferAction(fd: FormData) {
-  const me = await requireUser("INFLUENCER");
-  const o = await db.query.offers.findFirst({ where: eq(offers.id, str(fd, "id")) });
-  if (o && o.influencerId === me.influencer?.id) await db.update(offers).set({ active: !o.active }).where(eq(offers.id, o.id));
-  revalidatePath("/perfil", "layout");
+/** Limite de serviços ATIVOS do plano (inativos não contam) */
+async function assertOfferSlot(me: CurrentUser) {
+  const max = planLimits(me).activeOffers;
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(offers).where(and(eq(offers.influencerId, me.influencer!.id), eq(offers.active, true)));
+  if (n >= max) throw new D.DealError(`Seu plano deixa ${max} serviços ativos ao mesmo tempo. Pause um ou assine o Pro.`);
+}
+
+export async function toggleOfferAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const o = await db.query.offers.findFirst({ where: eq(offers.id, str(fd, "id")) });
+    if (!o || o.influencerId !== me.influencer?.id) return { error: "Serviço não encontrado." };
+    if (!o.active) await assertOfferSlot(me);
+    await db.update(offers).set({ active: !o.active }).where(eq(offers.id, o.id));
+    revalidatePath("/perfil", "layout");
+    return { ok: o.active ? "Serviço pausado." : "Serviço ativado." };
+  });
 }
 
 // ======================= REDES SOCIAIS =======================
@@ -368,6 +390,8 @@ async function syncFollowers(userId: string) {
 const SOCIAL_URL: Record<string, string> = {
   INSTAGRAM: "https://instagram.com/", TIKTOK: "https://tiktok.com/@", YOUTUBE: "https://youtube.com/@",
   KWAI: "https://kwai.com/@", X: "https://x.com/", TWITCH: "https://twitch.tv/",
+  FACEBOOK: "https://facebook.com/", THREADS: "https://threads.net/@", PINTEREST: "https://pinterest.com/",
+  LINKEDIN: "https://linkedin.com/in/", SNAPCHAT: "https://snapchat.com/add/", KICK: "https://kick.com/",
 };
 
 export async function saveSocialAction(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -408,9 +432,14 @@ export async function toggleFavoriteAction(targetUserId: string) {
     where: and(eq(favorites.userId, me.id), eq(favorites.targetUserId, targetUserId)),
   });
   if (existing) await db.delete(favorites).where(eq(favorites.id, existing.id));
-  else await db.insert(favorites).values({ userId: me.id, targetUserId }).onConflictDoNothing();
+  else {
+    const max = planLimits(me).favorites;
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(favorites).where(eq(favorites.userId, me.id));
+    if (n >= max) return { fav: false, error: `Seu plano guarda até ${max} favoritos. Remova algum ou assine o Pro.` };
+    await db.insert(favorites).values({ userId: me.id, targetUserId }).onConflictDoNothing();
+  }
   revalidatePath("/favoritos");
-  return !existing;
+  return { fav: !existing };
 }
 
 // ======================= MODERAÇÃO (admin) =======================
@@ -440,10 +469,32 @@ export async function briefingAction(_: ActionState, fd: FormData): Promise<Acti
   });
 }
 
+/** Limite de campanhas ABERTAS ao mesmo tempo (agendadas contam; encerradas não) */
+async function assertCampaignSlot(me: CurrentUser) {
+  const max = planLimits(me).openCampaigns;
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(campaigns).where(and(eq(campaigns.brandId, me.brand!.id), eq(campaigns.open, true)));
+  if (n >= max) throw new D.DealError(`Seu plano deixa ${max} campanhas abertas ao mesmo tempo. Encerre uma ou assine o Pro (até 20).`);
+}
+
+/** "2026-11-01T09:00" digitado no horário de Brasília → Date. Vazio = publicar agora. */
+function parsePublishAt(me: CurrentUser, fd: FormData): Date | null {
+  const raw = str(fd, "publishAt");
+  if (!raw || fd.get("agendar") !== "on") return null;
+  if (!planLimits(me).schedule) throw new D.DealError("Agendar campanhas é um recurso do plano Pro. Desmarque “Agendar” para publicar agora.");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) throw new D.DealError("Data de publicação inválida.");
+  const d = new Date(`${raw}:00-03:00`);
+  if (d.getTime() < Date.now() + 5 * 60_000) throw new D.DealError("Agende para pelo menos 5 minutos a partir de agora.");
+  if (d.getTime() > Date.now() + 90 * 86400_000) throw new D.DealError("Dá para agendar até 90 dias à frente.");
+  return d;
+}
+const summaryOf = (fd: FormData) => cleanText(str(fd, "summary")).slice(0, 200) || null;
+
 export async function createCampaignAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
     const me = await requireUser("BRAND");
     if (!me.brand) return { error: "Complete o perfil da marca." };
+    await assertCampaignSlot(me);
+    const publishAt = parsePublishAt(me, fd);
     const budget = toCents(fd.get("budget"));
     const niches = list(fd, "niches").filter((n) => NICHES.includes(n));
     const platforms = list(fd, "platforms").filter((p) => (PLATFORMS as readonly string[]).includes(p));
@@ -454,17 +505,55 @@ export async function createCampaignAction(_: ActionState, fd: FormData): Promis
     const [c] = await db.insert(campaigns).values({
       brandId: me.brand.id, title: cleanText(str(fd, "title")), description: cleanText(str(fd, "description")),
       deliverables: cleanText(str(fd, "deliverables")), niches, platforms, budget, tier: me.brand.tier,
-      city: local ? me.city : null, state: local ? me.state : null,
+      city: local ? me.city : null, state: local ? me.state : null, publishAt, summary: summaryOf(fd),
+      productIds: await PROD.ownProductIds(me.brand.id, list(fd, "productIds")),
     }).returning();
     redirect(`/campanhas/${c.id}`);
   });
 }
 
-export async function toggleCampaignAction(fd: FormData) {
-  const me = await requireUser("BRAND");
-  const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, str(fd, "id")) });
-  if (c && c.brandId === me.brand?.id) await db.update(campaigns).set({ open: !c.open }).where(eq(campaigns.id, c.id));
-  revalidatePath(`/campanhas/${str(fd, "id")}`);
+export async function toggleCampaignAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, str(fd, "id")) });
+    if (!c || c.brandId !== me.brand?.id) return { error: "Campanha não encontrada." };
+    if (!c.open) await assertCampaignSlot(me);
+    await db.update(campaigns).set({ open: !c.open }).where(eq(campaigns.id, c.id));
+    revalidatePath(`/campanhas/${c.id}`); revalidatePath("/perfil/campanhas");
+    return { ok: c.open ? "Campanha encerrada." : "Campanha reaberta." };
+  });
+}
+
+/** Publicar agora uma campanha agendada, ou mudar/cancelar o agendamento */
+export async function rescheduleCampaignAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, str(fd, "id")) });
+    if (!c || c.brandId !== me.brand?.id) return { error: "Campanha não encontrada." };
+    const now = fd.get("now") === "1";
+    const publishAt = now ? null : parsePublishAt(me, fd);
+    if (!now && !publishAt) return { error: "Escolha a nova data ou clique em “Publicar agora”." };
+    await db.update(campaigns).set({ publishAt }).where(eq(campaigns.id, c.id));
+    revalidatePath(`/campanhas/${c.id}`); revalidatePath("/perfil/campanhas");
+    return { ok: now ? "Campanha publicada! Já aparece para os criadores." : "Agendamento atualizado." };
+  });
+}
+
+/** IA: transforma o rascunho do "Sobre"/descrição em texto claro e organizado (limite diário do plano) */
+export async function formatTextAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const text = str(fd, "text").slice(0, 3000);
+    const kind = str(fd, "kind") === "servico" ? "servico" : "campanha";
+    if (text.length < 15) return { error: "Escreva pelo menos uma frase para a IA melhorar." };
+    const max = planLimits(me).aiTexts;
+    const day = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    if (!(await rateLimit(`ai-text:${me.id}:${day}`, max, 86400))) {
+      return { error: `Você usou os ${max} textos com IA de hoje. Amanhã renova${max < 30 ? ", ou assine o Pro (30 por dia)" : ""}.` };
+    }
+    const r = await formatDescription(text, kind, me.brand?.companyName ?? me.name);
+    return { ok: r.source === "ia" ? "Pronto! Revise o texto e ajuste o que quiser." : "IA indisponível agora: organizamos o texto com regras simples. Revise.", data: r };
+  });
 }
 
 // ======================= PARCERIAS =======================
@@ -657,6 +746,10 @@ export async function anunciarAction(_: ActionState, fd: FormData): Promise<Acti
     const imageUrl = await saveImage(me.id, fd.get("image"));
     let link: { offerId?: string; campaignId?: string } = {};
 
+    if (me.influencer) await assertOfferSlot(me);
+    if (me.brand) await assertCampaignSlot(me);
+    const publishAt = me.brand ? parsePublishAt(me, fd) : null;
+
     if (me.influencer) {
       const format = str(fd, "format") || "Combo";
       const [o] = await db.insert(offers).values({
@@ -671,12 +764,13 @@ export async function anunciarAction(_: ActionState, fd: FormData): Promise<Acti
         deliverables: [`- ${str(fd, "format") || "Divulgação"} em ${platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}`,
           ...addons.map((a) => `- ${a.name}`), `- Prazo: ${hours % 24 === 0 ? hours / 24 + " dias" : hours + " horas"} após o depósito`].join("\n"),
         niches: tags.filter((t) => NICHES.includes(t)).length ? tags.filter((t) => NICHES.includes(t)) : [me.brand.segment],
-        platforms, budget: price, tier: me.brand.tier,
+        platforms, budget: price, tier: me.brand.tier, publishAt, summary: summaryOf(fd),
+        productIds: await PROD.ownProductIds(me.brand.id, list(fd, "productIds")),
       }).returning();
       link = { campaignId: c.id };
     } else return { error: "Apenas influenciadores e marcas anunciam." };
 
-    if (fd.get("publicar") === "on") await S.createPost(me, `${title}\n\n${about}`.slice(0, 1500), imageUrl, link);
+    if (fd.get("publicar") === "on" && !publishAt) await S.createPost(me, `${title}\n\n${about}`.slice(0, 1500), imageUrl, link);
     revalidatePath("/", "layout");
     redirect(link.offerId ? `/servicos/${link.offerId}` : `/campanhas/${link.campaignId}`);
   });
@@ -1018,4 +1112,199 @@ export async function disconnectSocialAction(fd: FormData) {
   const { disconnect } = await import("@/lib/social-connect");
   await disconnect(me.id, str(fd, "platform") as "INSTAGRAM");
   revalidatePath("/perfil/redes");
+}
+
+// ======================= PLANO PRO =======================
+export async function subscribeProAction(_: ActionState, _fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const until = await SUB.subscribe(me);
+    revalidatePath("/", "layout");
+    return { ok: `Pronto! Você é Pro até ${until.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.` };
+  });
+}
+export async function autoRenewAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const on = fd.get("on") === "1";
+    await SUB.setAutoRenew(me.id, on);
+    revalidatePath("/planos");
+    return { ok: on ? "Renovação automática ligada." : "Renovação automática desligada. O Pro vale até o fim do período já pago." };
+  });
+}
+export async function grantProAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("ADMIN");
+    const until = await SUB.grantPro(me, str(fd, "userId"), Number(str(fd, "days")), str(fd, "reason"));
+    revalidatePath(`/admin/usuarios/${str(fd, "userId")}`);
+    return { ok: `Pro de cortesia ativo até ${until.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.` };
+  });
+}
+
+// ======================= HYPE DA COMUNIDADE =======================
+export async function toggleHypeAction(targetId: string): Promise<{ error?: string; status?: import("@/lib/hype").HypeStatus }> {
+  const me = await requireUser();
+  try {
+    await HY.toggleHype(me, targetId, await clientIp());
+  } catch (e) {
+    if (e instanceof D.DealError) return { error: e.message, status: await HY.hypeStatus(me, targetId) };
+    throw e;
+  }
+  revalidatePath("/painel");
+  return { status: await HY.hypeStatus(me, targetId) };
+}
+
+// ======================= CONVERSA ENTRE CRIADORES =======================
+export async function peerInviteAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    if (!(await rateLimit(`peer:${me.id}`, 10, 3600))) return { error: "Muitos convites em pouco tempo. Espere um pouco." };
+    const t = await PEER.invite(me, str(fd, "toId"), str(fd, "topic"));
+    redirect(`/conversas/${t.id}`);
+  });
+}
+export async function peerAnswerAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const accept = fd.get("accept") === "1";
+    await PEER.answer(me, str(fd, "id"), accept);
+    revalidatePath(`/conversas/${str(fd, "id")}`);
+    return { ok: accept ? "Convite aceito. Bora criar!" : "Convite recusado." };
+  });
+}
+export async function peerSendAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    if (!(await rateLimit(`peer-msg:${me.id}`, 40, 600))) return { error: "Você está mandando mensagens rápido demais." };
+    const masked = await PEER.send(me, str(fd, "id"), str(fd, "text"));
+    revalidatePath(`/conversas/${str(fd, "id")}`);
+    return masked ? { ok: "Enviada. Ocultamos um contato externo: combinem tudo por aqui." } : undefined;
+  });
+}
+export async function peerCloseAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    await PEER.close(me, str(fd, "id"));
+    revalidatePath(`/conversas/${str(fd, "id")}`);
+    return { ok: "Conversa encerrada." };
+  });
+}
+
+// ======================= CATÁLOGO DE PRODUTOS (marca) =======================
+export async function saveProductAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    if (!me.brand) return { error: "Complete o perfil da marca." };
+    const name = cleanText(str(fd, "name")).slice(0, 80);
+    if (name.length < 2) return { error: "Dê um nome ao produto." };
+    const priceRaw = str(fd, "price");
+    const price = priceRaw ? toCents(priceRaw) : null;
+    if (price !== null && (price < 0 || price > 100_000_000)) return { error: "Preço inválido." };
+    const image = await saveImage(me.id, fd.get("image"));
+    const values = {
+      name, description: cleanText(str(fd, "description")).slice(0, 200) || null, price,
+      url: safeHttpUrl(str(fd, "url")), ...(image ? { imageUrl: image } : {}),
+    };
+    const id = str(fd, "id");
+    if (id) {
+      const cur = await db.query.brandProducts.findFirst({ where: eq(brandProducts.id, id) });
+      if (!cur || cur.brandId !== me.brand.id) return { error: "Produto não encontrado." };
+      await db.update(brandProducts).set(values).where(eq(brandProducts.id, id));
+    } else {
+      await PROD.assertProductSlot(me, me.brand.id);
+      await db.insert(brandProducts).values({ ...values, brandId: me.brand.id });
+    }
+    revalidatePath("/perfil/produtos");
+    return { ok: id ? "Produto atualizado." : "Produto adicionado ao catálogo." };
+  });
+}
+export async function toggleProductAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const cur = await db.query.brandProducts.findFirst({ where: eq(brandProducts.id, str(fd, "id")) });
+    if (!cur || cur.brandId !== me.brand?.id) return { error: "Produto não encontrado." };
+    if (fd.get("delete") === "1") {
+      await db.delete(brandProducts).where(eq(brandProducts.id, cur.id));
+      // tira o produto das campanhas que o citavam
+      await db.execute(sql`update campaigns set product_ids = array_remove(product_ids, ${cur.id}) where brand_id = ${me.brand!.id}`);
+    } else await db.update(brandProducts).set({ active: !cur.active }).where(eq(brandProducts.id, cur.id));
+    revalidatePath("/perfil/produtos");
+    return { ok: fd.get("delete") === "1" ? "Produto removido." : cur.active ? "Produto escondido." : "Produto visível de novo." };
+  });
+}
+
+/** "Duplicar campanha": copia tudo (inclusive produtos) como nova campanha aberta. Bom para separar por produto. */
+export async function duplicateCampaignAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, str(fd, "id")) });
+    if (!c || c.brandId !== me.brand?.id) return { error: "Campanha não encontrada." };
+    await assertCampaignSlot(me);
+    const [n] = await db.insert(campaigns).values({
+      brandId: c.brandId, title: `${c.title} (cópia)`.slice(0, 120), description: c.description, summary: c.summary, deliverables: c.deliverables,
+      imageUrl: c.imageUrl, tags: c.tags, niches: c.niches, platforms: c.platforms, budget: c.budget, tier: me.brand!.tier,
+      city: c.city, state: c.state, productIds: await PROD.ownProductIds(c.brandId, c.productIds),
+    }).returning();
+    redirect(`/campanhas/${n.id}?copia=1`);
+  });
+}
+
+// ======================= CAMPANHA DISTRIBUÍDA =======================
+async function signatureMeta() {
+  const h = await headers();
+  return `IP ${await clientIp()} · ${h.get("user-agent")?.slice(0, 120) ?? ""}`;
+}
+export async function createDistributedAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    if (fd.get("aceite") !== "on") return { error: "Leia e marque o aceite do termo de adesão." };
+    const region = str(fd, "region");
+    const dc = await DIST.createDistributed(me, {
+      title: str(fd, "title"), summary: str(fd, "summary"), description: str(fd, "description"), deliverables: str(fd, "deliverables"),
+      platforms: list(fd, "platforms").filter((p) => (PLATFORMS as readonly string[]).includes(p)),
+      niches: list(fd, "niches").filter((n) => NICHES.includes(n)), productIds: list(fd, "productIds"),
+      amountPerSlot: toCents(fd.get("amountPerSlot")), slots: Number(str(fd, "slots")) || 0, targetTiers: list(fd, "targetTiers"),
+      region: region === "UF" || region === "CIDADE" ? region : "BR", approval: str(fd, "approval") === "MANUAL" ? "MANUAL" : "AUTO",
+      deadlineDays: Number(str(fd, "deadlineDays")) || 10, imageUrl: await saveImage(me.id, fd.get("image")),
+    }, await signatureMeta());
+    revalidatePath("/", "layout");
+    redirect(`/distribuidas/${dc.id}?nova=1`);
+  });
+}
+export async function joinDistributedAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    if (fd.get("aceite") !== "on") return { error: "Leia e marque o aceite do termo de adesão." };
+    if (!(await rateLimit(`dist-join:${me.id}`, 20, 3600))) return { error: "Muitas tentativas. Espere um pouco." };
+    const r = await DIST.join(me, str(fd, "id"), await signatureMeta(), str(fd, "message"));
+    if (r.deal) redirect(`/parcerias/${r.deal.id}`);
+    revalidatePath(`/distribuidas/${str(fd, "id")}`);
+    return { ok: "Candidatura enviada! A marca escolhe os participantes e você recebe um aviso." };
+  });
+}
+export async function answerDistributedAppsAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const id = str(fd, "id"), ids = list(fd, "apps");
+    if (!ids.length) return { error: "Marque pelo menos um candidato." };
+    if (fd.get("decision") === "reject") {
+      const n = await DIST.rejectApplications(me, id, ids);
+      revalidatePath(`/distribuidas/${id}`); return { ok: `${n} candidatura(s) recusada(s).` };
+    }
+    const r = await DIST.approveApplications(me, id, ids, await signatureMeta());
+    revalidatePath(`/distribuidas/${id}`);
+    return { ok: `${r.ok} criador(es) aprovado(s) e com a vaga paga.${r.skipped.length ? ` ${r.skipped.length} não entraram: ${r.skipped[0]}` : ""}` };
+  });
+}
+export async function distributedBulkAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const id = str(fd, "id"), what = str(fd, "what");
+    let msg = "Feito!";
+    if (what === "approveAll") { const n = await DIST.approveAllDelivered(me, id); msg = n ? `${n} entrega(s) aprovada(s) e paga(s).` : "Nenhuma entrega esperando aprovação."; }
+    else if (what === "cancelLate") { await DIST.cancelLateSlot(me, id, str(fd, "dealId")); msg = "Vaga cancelada e valor devolvido para a sua carteira."; }
+    else if (what === "close") { const r = await DIST.closeDistributed(me, id); msg = `Campanha encerrada.${r ? ` ${brl(r)} da verba não usada voltaram para a sua carteira.` : ""}`; }
+    revalidatePath(`/distribuidas/${id}`); revalidatePath("/carteira");
+    return { ok: msg };
+  });
 }

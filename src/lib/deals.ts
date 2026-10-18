@@ -12,7 +12,7 @@
 import "server-only";
 import { createHash } from "crypto";
 import { and, eq, gte, lte, asc, sql, inArray } from "drizzle-orm";
-import { db, deals, messages, users, transactions, reviews, influencerProfiles, brandProfiles, offers } from "@/db";
+import { db, deals, messages, users, transactions, reviews, influencerProfiles, brandProfiles, offers, campaigns } from "@/db";
 import type { Deal, Addon } from "@/db/schema";
 import { asaasEnabled } from "./asaas";
 import { RESULTS_AFTER_DAYS, BARTER_AUTO_CONFIRM_DAYS, barterFee, dealPrice, AUTO_RELEASE_DAYS, FEE_PERCENT, platformFee, MIN_DEAL_FEE, brl, canInteract, dateBR, PLATFORM_LABEL, MAX_STRIKES, CHAT_BLOCK_HOURS, REVIEW_CRITERIA, formatDuration, formatHours } from "./constants";
@@ -94,6 +94,12 @@ export async function createDeal(input: {
   if (awaitingGuardian(influencer)) throw new DealError(influencer.id === input.me.id
     ? "Sua conta está esperando a autorização do seu responsável. Assim que ele confirmar pelo e-mail, você pode negociar."
     : "Este perfil ainda não está disponível para parcerias.");
+  // candidatura a campanha: ela precisa estar no ar (aberta e não agendada para o futuro)
+  if (input.campaignId && !input.repeatOfId) {
+    const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, input.campaignId) });
+    if (!c || c.brandId !== brand.brand.id) throw new DealError("Campanha não encontrada.");
+    if (!c.open || (c.publishAt && c.publishAt > new Date())) throw new DealError("Esta campanha não está recebendo candidaturas agora.");
+  }
   // forma de pagamento, roteiro e renovação são decisões de quem paga: a MARCA.
   // Quando o influenciador (ou a agência dele) propõe, a proposta é sempre em dinheiro e sem essas opções.
   const brandDecides = input.me.role === "BRAND";

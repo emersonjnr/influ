@@ -18,7 +18,7 @@ import { chargeTopUpAction, payoutAction } from "@/app/actions";
 export const metadata = { title: "Carteira" };
 
 const TX_LABEL: Record<string, string> = {
-  RECARGA: "Recarga Pix", DESTAQUE: "Destaque", CREDITOS: "Candidaturas extras", TAXA_PERMUTA: "Taxa de permuta", RETENCAO: "Pagamento retido", LIBERACAO: "Recebimento", TAXA: "Comissão", ESTORNO: "Estorno", SAQUE: "Saque",
+  RECARGA: "Recarga Pix", DESTAQUE: "Destaque", CREDITOS: "Candidaturas extras", TAXA_PERMUTA: "Taxa de permuta", RETENCAO: "Pagamento retido", LIBERACAO: "Recebimento", TAXA: "Comissão", ESTORNO: "Estorno", SAQUE: "Saque", ASSINATURA: "Plano Pro",
 };
 
 export default async function Carteira() {

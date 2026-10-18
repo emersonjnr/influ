@@ -72,6 +72,8 @@ h1, h2, h3, .display { font-family: var(--font-display); letter-spacing: -0.02em
 .btn-ghost { background: transparent; color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-line); }
 .btn-ghost:hover { background: var(--color-plum-soft); }
 .btn-money, .btn-hot { background: var(--color-hot); }
+.btn-pro { background: var(--color-violet); color: #fff; }
+.btn-pro:hover { background: #6a2fd0; }
 .btn-money:hover, .btn-hot:hover { background: #e9560a; }
 .btn-danger { background: transparent; color: var(--color-danger); box-shadow: inset 0 0 0 1.5px var(--color-danger-soft); }
 .btn-danger:hover { background: var(--color-danger-soft); }

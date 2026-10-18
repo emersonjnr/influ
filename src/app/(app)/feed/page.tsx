@@ -13,6 +13,10 @@ import { Composer } from "@/components/composer";
 import { FollowButton } from "@/components/follow-button";
 import { recentActivity, listOpenCollabs } from "@/lib/collabs";
 import { CollabCard } from "@/components/collab-card";
+import { pickSponsored } from "@/lib/sponsored";
+import { SponsoredWide } from "@/components/sponsored";
+import { trending } from "@/lib/hype";
+import { TrendingRail } from "@/components/plan-ui";
 
 export const metadata = { title: "Feed" };
 
@@ -30,7 +34,11 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
     followingIds(me.id),
   ]);
   // "Acontecendo agora": parcerias fechadas, em formato compacto (sem poluir o feed com anúncios)
-  const [activity, collabsOpen] = await Promise.all([recentActivity(5), listOpenCollabs(tier, 6)]);
+  const [activity, collabsOpen, ads, trend] = await Promise.all([
+    recentActivity(5), listOpenCollabs(tier, 6),
+    tier && !onlyFollowing ? pickSponsored({ id: me.id, role: me.role, tier }, 2) : Promise.resolve([]),
+    trending("INFLUENCER", tier, 10),
+  ]);
   const Activity = activity.length > 0 && (
     <section className="rounded-2xl border border-line bg-white p-4">
       <h2 className="font-extrabold">🔥 Acontecendo agora</h2>
@@ -73,6 +81,10 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
         {collabsOpen.map((c) => <div key={c.id} className="w-56 shrink-0"><CollabCard c={c} /></div>)}
       </Rail>
     ) : null,
+    // patrocinado: no máximo 2 no feed, bem espaçados e sempre identificados
+    4: ads[0] ? <SponsoredWide ad={ads[0]} /> : null,
+    6: trend.length ? <div className="rounded-2xl bg-pink-soft/50 p-4"><TrendingRail items={trend} /></div> : null,
+    10: ads[1] ? <SponsoredWide ad={ads[1]} /> : null,
     7: (
       <Rail title="Ofertas" href="/explorar?tab=campanhas">
         {banners.map((c) => <div key={c.id} className="w-44 shrink-0"><CampaignBanner c={c} /></div>)}

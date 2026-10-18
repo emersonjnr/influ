@@ -9,13 +9,15 @@ import { brl, dateBR, MAX_STRIKES } from "@/lib/constants";
 import { Avatar, PageTitle, StatusPill } from "@/components/ui";
 import { StatusBadge } from "@/components/admin-ui";
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { grantProAction } from "@/app/actions";
+import { isPro, planName } from "@/lib/plans";
 import { warnUserAction, clearWarningsAction, suspendUserAction, banUserAction, reactivateUserAction, adminDeleteUserAction } from "@/app/actions";
 
 export const metadata = { title: "Conta" };
 export const dynamic = "force-dynamic";
 
 const ACTION: Record<string, string> = {
-  ADVERTENCIA: "⚠️ Advertência", ZERAR_ADVERTENCIAS: "Advertências zeradas", SUSPENSAO: "⏸️ Suspensão", BANIMENTO: "⛔ Banimento", REATIVACAO: "✅ Reativação", EXCLUSAO: "🗑️ Exclusão",
+  ADVERTENCIA: "⚠️ Advertência", ZERAR_ADVERTENCIAS: "Advertências zeradas", SUSPENSAO: "⏸️ Suspensão", BANIMENTO: "⛔ Banimento", REATIVACAO: "✅ Reativação", EXCLUSAO: "🗑️ Exclusão", PRO_CORTESIA: "⭐ Pro de cortesia",
 };
 const Reason = ({ placeholder = "Motivo (vai no aviso para a pessoa)" }: { placeholder?: string }) => (
   <textarea name="reason" required minLength={5} rows={2} className="input" placeholder={placeholder} />
@@ -58,7 +60,7 @@ export default async function AccountAdmin({ params }: { params: Promise<{ id: s
           <div key={l} className="panel p-3"><dt className="text-xs text-mute">{l}</dt><dd className="display text-xl font-extrabold">{v}</dd></div>
         ))}
       </dl>
-      <p className="text-sm text-ink-soft">Saldo na carteira: <b>{brl(u.balance)}</b>{data.pendingPayouts > 0 && <> · {data.pendingPayouts} saque(s) em processamento</>}</p>
+      <p className="text-sm text-ink-soft">Plano: <b>{planName(u)}</b>{isPro(u) && <> até {dateBR(u.planUntil)}{u.planAutoRenew ? " (renova sozinho)" : ""}</>} · Saldo na carteira: <b>{brl(u.balance)}</b>{data.pendingPayouts > 0 && <> · {data.pendingPayouts} saque(s) em processamento</>}</p>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_22rem]">
         <div className="flex min-w-0 flex-col gap-5">
@@ -138,6 +140,17 @@ export default async function AccountAdmin({ params }: { params: Promise<{ id: s
                     <SubmitButton className="btn bg-danger text-white" pending="Banindo…">Banir conta</SubmitButton>
                   </ActionForm>
                 </>
+              )}
+              {(u.role === "INFLUENCER" || u.role === "BRAND") && (
+                <ActionForm action={grantProAction} hidden={{ userId: u.id }} className="panel flex flex-col gap-2 p-4">
+                  <h3 className="font-bold">⭐ Pro de cortesia</h3>
+                  <p className="text-xs text-mute">Para parceiros, demo para investidor ou compensação. Não cobra e não renova sozinho.</p>
+                  <select name="days" className="input" defaultValue="30" aria-label="Por quantos dias">
+                    {[7, 30, 90, 365].map((d) => <option key={d} value={d}>{d} dias</option>)}
+                  </select>
+                  <input name="reason" className="input" placeholder="Motivo (fica no histórico)" required minLength={5} />
+                  <SubmitButton className="btn btn-ghost" pending="Liberando…">Dar Pro</SubmitButton>
+                </ActionForm>
               )}
               {u.strikes > 0 && (
                 <ActionForm action={clearWarningsAction} hidden={h} className="panel flex flex-col gap-2 p-4">

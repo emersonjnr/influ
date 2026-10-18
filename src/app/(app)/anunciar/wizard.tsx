@@ -6,13 +6,14 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { ImageInput } from "@/components/image-input";
 import { PlatformIcon } from "@/components/cards";
 import { anunciarAction } from "@/app/actions";
+import { AiTextArea, ScheduleField } from "@/components/ai-text";
+import { ProductPicker, type PickerProduct } from "@/components/product-picker";
 import { OFFER_FORMATS, PLATFORMS, PLATFORM_LABEL, VIDEO_FORMATS } from "@/lib/constants";
 
 const STEPS = ["Começando bem…", "Colocando os pontos nos i's…", "Fechando com chave de ouro…"];
 
-export function Wizard({ role, platforms }: { role: "INFLUENCER" | "BRAND"; platforms: string[] }) {
+export function Wizard({ role, platforms, canSchedule, minDate, products = [] }: { role: "INFLUENCER" | "BRAND"; platforms: string[]; canSchedule: boolean; minDate: string; products?: PickerProduct[] }) {
   const [step, setStep] = useState(0);
-  const [about, setAbout] = useState("");
   const [title, setTitle] = useState("");
   const [format, setFormat] = useState<string>(role === "INFLUENCER" ? "Vídeo curto" : "Reels");
   const [unit, setUnit] = useState<"d" | "h">("d");
@@ -42,12 +43,11 @@ export function Wizard({ role, platforms }: { role: "INFLUENCER" | "BRAND"; plat
           <input name="title" value={title} onChange={(e) => setTitle(e.target.value)} className="input" maxLength={80}
             placeholder={role === "INFLUENCER" ? "Ex.: Reels de 30s mostrando seu produto na rotina" : "Ex.: Lançamento do cardápio de verão"} />
         </label>
-        <label className="field"><span className="!text-base !text-ink">Sobre</span>
-          <textarea name="about" value={about} onChange={(e) => setAbout(e.target.value.slice(0, 500))} className="input min-h-32"
-            placeholder={role === "INFLUENCER" ? "Fale um pouco sobre o que você entrega, seu público e seu estilo." : "Conte o objetivo da campanha, o público e o que precisa ser divulgado."} />
-          <span className="self-end text-xs font-semibold text-mute">{about.length} / 500</span>
-        </label>
+        <AiTextArea name="about" label="Sobre" kind={role === "INFLUENCER" ? "servico" : "campanha"} max={500} rows={5}
+          summary={role === "BRAND" ? { name: "summary", label: "Resumo (1 frase)" } : undefined}
+          placeholder={role === "INFLUENCER" ? "Fale um pouco sobre o que você entrega, seu público e seu estilo." : "Conte o objetivo da campanha, o público e o que precisa ser divulgado."} />
         <ImageInput name="image" label="Imagem de fundo" shape="wide" />
+        {role === "BRAND" && <ProductPicker products={products} />}
       </div>
 
       {/* passo 2 */}
@@ -123,7 +123,8 @@ export function Wizard({ role, platforms }: { role: "INFLUENCER" | "BRAND"; plat
         <label className="field"><span className="!text-base !text-ink">{role === "INFLUENCER" ? "Preço" : "Orçamento"}</span>
           <span className="flex items-center gap-2"><b className="text-jade">R$</b><input name="price" inputMode="decimal" className="input w-40" placeholder="0,00" /></span>
         </label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="publicar" defaultChecked className="size-4 accent-brand" /> Publicar também no feed</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="publicar" defaultChecked className="size-4 accent-brand" /> Publicar também no feed{role === "BRAND" ? " (campanhas agendadas não vão para o feed)" : ""}</label>
+        {role === "BRAND" && <ScheduleField allowed={canSchedule} min={minDate} />}
       </div>
 
       {err && <p role="alert" className="mt-4 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>}

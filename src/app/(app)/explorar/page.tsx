@@ -2,6 +2,8 @@
 // e a gaveta de filtros do Figma. A busca em frase passa pela IA (ou pelas regras).
 import Link from "next/link";
 import { requireUser, userTier } from "@/lib/auth";
+import { pickSponsored, interleave, isAd, type SponsoredItem } from "@/lib/sponsored";
+import { SponsoredTile } from "@/components/sponsored";
 import { parseSearch, aiEnabled } from "@/lib/ai";
 import { searchInfluencers, favoriteIds, type Filters } from "@/lib/search";
 import { listBrands, listCampaignBanners, listServices, networksOf } from "@/lib/vitrine";
@@ -31,6 +33,8 @@ export default async function Explorar({ searchParams }: { searchParams: Promise
   const me = await requireUser();
   const tab = sp.tab ?? (me.role === "INFLUENCER" ? "campanhas" : "influenciadores");
   const myTier = me.role === "ADMIN" ? null : userTier(me);
+  // anúncio nativo: 1 card "Patrocinado" a cada 6 resultados, no máx. 2 (nunca para quem filtra favoritos)
+  const ads = myTier && sp.fav !== "1" ? await pickSponsored({ id: me.id, role: me.role, tier: myTier }, 2) : [];
   const redes = ([] as string[]).concat(sp.rede ?? []).filter(Boolean);
   const maxPrice = Number(sp.preco) || undefined;
 
@@ -99,10 +103,10 @@ export default async function Explorar({ searchParams }: { searchParams: Promise
           <FilterForm sp={sp} tab={tab} redes={redes} tiers={myTier ? visibleTiers(myTier) : (Object.keys(TIER_INFO) as Tier[])} />
         </aside>
         <div className="min-w-0">
-          {tab === "servicos" && <ServicesGrid tier={myTier} f={f} sp={sp} />}
-          {tab === "influenciadores" && <InfluencersGrid f={f} sort={sp.ordem ?? "match"} me={me} myTier={myTier} onlyFav={sp.fav === "1"} />}
-          {tab === "marcas" && <BrandsGrid tier={myTier} q={sp.q} segment={sp.nicho} />}
-          {tab === "campanhas" && <CampaignsGrid tier={myTier} />}
+          {tab === "servicos" && <ServicesGrid tier={myTier} f={f} sp={sp} ads={ads} />}
+          {tab === "influenciadores" && <InfluencersGrid f={f} sort={sp.ordem ?? "match"} me={me} myTier={myTier} onlyFav={sp.fav === "1"} ads={ads} />}
+          {tab === "marcas" && <BrandsGrid tier={myTier} q={sp.q} segment={sp.nicho} ads={ads} />}
+          {tab === "campanhas" && <CampaignsGrid tier={myTier} ads={ads} />}
         </div>
       </div>
     </div>
@@ -183,7 +187,9 @@ function PriceRange({ value }: { value: number }) {
   );
 }
 
-async function ServicesGrid({ tier, f, sp }: { tier: Tier | null; f: Filters; sp: SP }) {
+const AdLi = ({ ad, i }: { ad: SponsoredItem; i: number }) => <li key={`ad${i}`}><SponsoredTile ad={ad} /></li>;
+
+async function ServicesGrid({ tier, f, sp, ads }: { tier: Tier | null; f: Filters; sp: SP; ads: SponsoredItem[] }) {
   const all = await listServices(tier, {
     sort: sp.ordem, maxPrice: f.maxPrice && f.maxPrice < 20000 ? f.maxPrice : undefined, niche: f.niches?.[0],
     q: sp.q && !f.niches?.length && !f.platforms?.length ? sp.q : undefined,
@@ -194,13 +200,13 @@ async function ServicesGrid({ tier, f, sp }: { tier: Tier | null; f: Filters; sp
     <>
       <p className="mb-3 text-sm text-mute">{list.length} serviço{list.length > 1 ? "s" : ""}</p>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 xl:grid-cols-4">
-        {list.map((s) => <li key={s.id}><ServiceCard s={s} /></li>)}
+        {interleave(list, ads, 4).map((s, i) => isAd(s) ? <AdLi key={`ad${i}`} ad={s.ad} i={i} /> : <li key={s.id}><ServiceCard s={s} /></li>)}
       </ul>
     </>
   );
 }
 
-async function InfluencersGrid({ f, sort, me, myTier, onlyFav }: { f: Filters; sort: string; me: Awaited<ReturnType<typeof requireUser>>; myTier: Tier | null; onlyFav: boolean }) {
+async function InfluencersGrid({ f, sort, me, myTier, onlyFav, ads }: { f: Filters; sort: string; me: Awaited<ReturnType<typeof requireUser>>; myTier: Tier | null; onlyFav: boolean; ads: SponsoredItem[] }) {
   const favs = await favoriteIds(me.id);
   const all = await searchInfluencers({ ...f, maxPrice: f.maxPrice && f.maxPrice < 20000 ? f.maxPrice : undefined }, myTier, {
     niches: me.brand ? [me.brand.segment] : [], platforms: [], state: me.state, city: me.city, tier: myTier ?? undefined,
@@ -212,7 +218,7 @@ async function InfluencersGrid({ f, sort, me, myTier, onlyFav }: { f: Filters; s
     <>
       <p className="mb-3 text-sm text-mute">{list.length} influenciador{list.length > 1 ? "es" : ""} · ordenados por {sort === "match" ? "compatibilidade" : sort}</p>
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
-        {list.map((p) => (
+        {interleave(list, ads, 4).map((p, i) => isAd(p) ? <AdLi key={`ad${i}`} ad={p.ad} i={i} /> : (
           <li key={p.id} className="relative">
             <InfluencerTile p={{ ...p, coverUrl: null, networks: nets.get(p.userId) ?? [] }} />
             <span className="absolute right-2 top-2 rounded-full bg-white/95 shadow"><FavoriteButton targetUserId={p.userId} initial={favs.has(p.userId)} /></span>
@@ -224,14 +230,14 @@ async function InfluencersGrid({ f, sort, me, myTier, onlyFav }: { f: Filters; s
   );
 }
 
-async function BrandsGrid({ tier, q, segment }: { tier: Tier | null; q?: string; segment?: string }) {
+async function BrandsGrid({ tier, q, segment, ads }: { tier: Tier | null; q?: string; segment?: string; ads: SponsoredItem[] }) {
   const list = await listBrands(tier, { q, segment });
   if (!list.length) return <Empty title="Nenhuma marca encontrada" text="Tente outro segmento." />;
-  return <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">{list.map((b) => <li key={b.id}><BrandTile b={b} /></li>)}</ul>;
+  return <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">{interleave(list, ads, 4).map((b, i) => isAd(b) ? <AdLi key={`ad${i}`} ad={b.ad} i={i} /> : <li key={b.id}><BrandTile b={b} /></li>)}</ul>;
 }
 
-async function CampaignsGrid({ tier }: { tier: Tier | null }) {
+async function CampaignsGrid({ tier, ads }: { tier: Tier | null; ads: SponsoredItem[] }) {
   const list = await listCampaignBanners(tier, 60);
   if (!list.length) return <Empty title="Nenhuma campanha aberta" text="Novas campanhas aparecem aqui assim que as marcas publicam." />;
-  return <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-5">{list.map((c) => <li key={c.id}><CampaignBanner c={c} /></li>)}</ul>;
+  return <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-5">{interleave(list, ads, 5).map((c, i) => isAd(c) ? <AdLi key={`ad${i}`} ad={c.ad} i={i} /> : <li key={c.id}><CampaignBanner c={c} /></li>)}</ul>;
 }

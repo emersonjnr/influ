@@ -6,7 +6,7 @@ import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
   db, users, influencerProfiles, brandProfiles, agencyProfiles, offers, socialAccounts, posts, postLikes, postComments, follows, favorites,
   campaigns, deals, messages, transactions, reviews, portfolioItems, boosts, notifications, emailOutbox, passwordResets, agencyMembers,
-  coupons, collabs, media, payments, payouts,
+  coupons, collabs, media, payments, payouts, brandProducts, hypes, distributedCampaigns,
 } from "@/db";
 import { DealError } from "./deals";
 
@@ -44,6 +44,10 @@ export async function exportMyData(userId: string) {
     conta: account, servicos: myOffers, redes: nets, publicacoes: myPosts, campanhas: myCampaigns, parcerias: myDeals,
     mensagens_enviadas: myMessages, transacoes: myTx, avaliacoes_feitas: given, avaliacoes_recebidas: received,
     portfolio, destaques: myBoosts, avisos: notices, vinculos_agencia: links, cupons: myCoupons, collabs: myCollabs, cobrancas: myPayments, saques: myPayouts,
+    campanhas_distribuidas: await db.select().from(distributedCampaigns).where(eq(distributedCampaigns.brandId, userId)),
+    produtos: u.brand ? await db.select().from(brandProducts).where(eq(brandProducts.brandId, u.brand.id)) : [],
+    hypes_dados: await db.select({ para: hypes.targetUserId, em: hypes.createdAt }).from(hypes).where(eq(hypes.fromUserId, userId)),
+    plano: { plano: u.plan, ate: u.planUntil, renovacao_automatica: u.planAutoRenew },
   };
 }
 
@@ -56,6 +60,8 @@ export async function deletionBlockers(userId: string) {
     .where(and(or(eq(deals.brandId, userId), eq(deals.influencerId, userId)), inArray(deals.status, [...ACTIVE])));
   if (act.n) out.push(`Você tem ${act.n} parceria${act.n > 1 ? "s" : ""} em andamento. Conclua ou cancele antes de excluir.`);
   if (u.balance > 0) out.push("Você ainda tem saldo na carteira. Faça o saque antes de excluir.");
+  const [dist] = await db.select({ n: sql<number>`count(*)::int` }).from(distributedCampaigns).where(and(eq(distributedCampaigns.brandId, userId), eq(distributedCampaigns.open, true)));
+  if (dist.n) out.push("Você tem campanha distribuída aberta. Encerre (a verba que sobrou volta para a carteira) antes de excluir.");
   const [pend] = await db.select({ n: sql<number>`count(*)::int` }).from(payouts).where(and(eq(payouts.userId, userId), eq(payouts.status, "PROCESSANDO")));
   if (pend.n) out.push("Você tem um saque em processamento. Espere ele cair antes de excluir.");
   if (u.role === "ADMIN") out.push("Contas de administrador não podem ser excluídas por aqui.");

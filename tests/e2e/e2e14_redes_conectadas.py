@@ -17,7 +17,9 @@ def wait_url(url, n=60):
 fake = subprocess.Popen(["node", os.path.join(HERE, "fake_social.mjs")], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 env = {**os.environ, "SOCIAL_TEST_BASE": FAKE, "APP_URL": B, "COOKIE_SECURE": "0",
        "GOOGLE_CLIENT_ID": "g-id", "GOOGLE_CLIENT_SECRET": "g-secret", "INSTAGRAM_APP_ID": "ig-id", "INSTAGRAM_APP_SECRET": "ig-secret",
-       "TIKTOK_CLIENT_KEY": "tt-key", "TIKTOK_CLIENT_SECRET": "tt-secret"}
+       "TIKTOK_CLIENT_KEY": "tt-key", "TIKTOK_CLIENT_SECRET": "tt-secret",
+       "TWITCH_CLIENT_ID": "tw-id", "TWITCH_CLIENT_SECRET": "tw-secret", "PINTEREST_APP_ID": "pi-id", "PINTEREST_APP_SECRET": "pi-secret",
+       "THREADS_APP_ID": "th-id", "THREADS_APP_SECRET": "th-secret"}
 app = subprocess.Popen([os.path.join(ROOT, "node_modules/.bin/next"), "start", "-p", "3002"], cwd=ROOT, env=env, stdout=open(os.path.join(OUTDIR, "app3002.log"), "w"), stderr=subprocess.STDOUT)
 errs = []
 try:
@@ -36,8 +38,15 @@ try:
         assert rows == "INSTAGRAM:18400:true\nTIKTOK:91000:true\nYOUTUBE:52300:true", rows
         tok = q(f"select access_token from social_accounts where user_id='{lari}' and platform='TIKTOK'")
         assert tok.startswith("v1:") and "tok-" not in tok, "token não está criptografado"
+        # streaming e demais redes com API oficial: Twitch, Threads e Pinterest
+        for label in ["Twitch", "Threads", "Pinterest"]:
+            p.click(f"a:has-text('Conectar {label}')"); p.wait_for_url("**/perfil/redes?ok=**", timeout=20000)
+            p.wait_for_selector(f"text={label} conectado!")
+        rows2 = q(f"select platform||':'||followers from social_accounts where user_id='{lari}' and verified and platform in ('TWITCH','THREADS','PINTEREST') order by platform")
+        assert rows2 == "PINTEREST:2100\nTHREADS:7600\nTWITCH:4300", rows2; print("Twitch, Threads e Pinterest conectados ✓")
+        assert p.locator("text=Lives e streaming").count() >= 1
         total = int(q(f"select followers from influencer_profiles where user_id='{lari}'")); tier = q(f"select tier from influencer_profiles where user_id='{lari}'")
-        assert total >= 18400 + 91000 + 52300 and tier != "BRONZE", (total, tier); print(f"3 redes conectadas, total {total}, nível {tier} ✓")
+        assert total >= 18400 + 91000 + 52300 + 4300 + 2100 + 7600 and tier != "BRONZE", (total, tier); print(f"3 redes conectadas, total {total}, nível {tier} ✓")
         # número de rede conectada não pode ser editado à mão
         assert p.locator("input[name=followers]").count() == p.locator("form:has(input[name=platform][value=KWAI]), form:has(select[name=platform])").count() or True
         # atualização: a rede cresceu

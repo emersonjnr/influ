@@ -11,6 +11,10 @@ import type { Tier } from "@/db/schema";
 import { BOOST_SLOTS, boostPrice, brl, visibleTiers as visibleTiersOf } from "./constants";
 import { DealError } from "./deals";
 import type { CurrentUser } from "./auth";
+import { planLimits } from "./plans";
+
+/** Preço com desconto, arredondado para reais inteiros */
+export const discounted = (cents: number, pct: number) => (pct ? Math.max(100, Math.round((cents * (1 - pct)) / 100) * 100) : cents);
 
 export async function buyBoost(me: CurrentUser, kind: "PERFIL" | "CAMPANHA", days: number, campaignId?: string | null) {
   let tier: Tier;
@@ -20,13 +24,15 @@ export async function buyBoost(me: CurrentUser, kind: "PERFIL" | "CAMPANHA", day
     const c = await db.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) });
     if (!c || c.brandId !== me.brand.id) throw new DealError("Campanha não encontrada.");
     if (!c.open) throw new DealError("Reabra a campanha antes de destacá-la.");
+    if (c.publishAt && c.publishAt > new Date()) throw new DealError("A campanha está agendada. Destaque depois que ela for publicada.");
     tier = c.tier; label = `Destaque da campanha "${c.title}" (${days} dias)`;
   } else {
     tier = (me.influencer?.tier ?? me.brand?.tier)!;
     if (!tier) throw new DealError("Perfil incompleto.");
     label = `Destaque do perfil (${days} dias)`;
   }
-  const amount = boostPrice(tier, days);
+  // assinantes Pro têm desconto no destaque (veja lib/plans.ts)
+  const amount = discounted(boostPrice(tier, days), planLimits(me).boostDiscount);
 
   return db.transaction(async (tx) => {
     const paid = await tx.update(users).set({ balance: sql`${users.balance} - ${amount}` })

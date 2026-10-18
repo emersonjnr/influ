@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { isPro } from "@/lib/plans";
+import { ProBadge } from "@/components/plan-ui";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { db, deals } from "@/db";
 import { requireUser, userTier } from "@/lib/auth";
@@ -79,7 +81,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   <Avatar name={displayName} size={40} src={me.avatarUrl} />
                   <div className="min-w-0">
                     <p className="truncate font-bold">{displayName}</p>
-                    {(me.influencer || me.brand) && <Medal tier={userTier(me)} />}
+                    {(me.influencer || me.brand) && <span className="flex flex-wrap items-center gap-1"><Medal tier={userTier(me)} />{isPro(me) && <ProBadge brand={!!me.brand} />}</span>}
                     {isAgency && <span className="badge bg-violet-soft text-violet">Agência</span>}
                   </div>
                 </div>
@@ -102,6 +104,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   ["/anunciar", "Anunciar"],
                   ["/parcerias", "Minhas parcerias"],
                   ["/carteira", `Carteira · ${brl(me.balance)}`],
+                  ["/planos", isPro(me) ? "⭐ Meu plano Pro" : "⭐ Planos · conheça o Pro"],
+                  me.influencer ? ["/conversas", "Conversas com criadores"] : null,
+                  ["/distribuidas", me.influencer ? "🧩 Vagas pagas (distribuídas)" : "🧩 Campanhas distribuídas"],
                   ["/destaque", "Ficar em destaque"],
                   ["/favoritos", "Favoritos"],
                   ["/notificacoes", "Notificações"],
@@ -133,6 +138,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/termos" className="hover:text-ink">Termos de Uso</Link>
         <Link href="/privacidade" className="hover:text-ink">Privacidade</Link>
         <Link href="/conta" className="hover:text-ink">Meus dados</Link>
+        <Link href="/planos" className="hover:text-ink">Planos</Link>
         <span>© {new Date().getFullYear()} Influ</span>
       </footer>
       {!isAgency && me.role !== "ADMIN" && <BottomNav role={me.role} pending={pending} avatar={<Avatar name={displayName} size={24} src={me.avatarUrl} />} />}

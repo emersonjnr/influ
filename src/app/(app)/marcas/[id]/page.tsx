@@ -7,6 +7,12 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db, users, brandProfiles, portfolioItems } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { isBlocked } from "@/lib/account-status";
+import { isLive } from "@/lib/visible";
+import { isPro } from "@/lib/plans";
+import { hypeStatus } from "@/lib/hype";
+import { listProducts } from "@/lib/products";
+import { ProductGrid } from "@/components/product-grid";
+import { ProBadge, HypeButton } from "@/components/plan-ui";
 import { activeBoosts, recordClick } from "@/lib/boosts";
 import { reviewSummary } from "@/lib/reviews";
 import { favoriteIds } from "@/lib/search";
@@ -49,7 +55,8 @@ export default async function BrandPage({ params, searchParams }: { params: Prom
     brandCreators(u.id, 8),
     listOpenCollabs(null, 6, u.id),
   ]);
-  const open = b.campaigns.filter((c) => c.open);
+  const open = b.campaigns.filter(isLive);
+  const [hype, products] = await Promise.all([hypeStatus(me, u.id), listProducts(b.id, true)]);
   const mine = me.id === u.id;
   const isInfluencer = me.role === "INFLUENCER" && me.influencer;
   const allowed = !isInfluencer || canInteract(b.tier, me.influencer!.tier);
@@ -64,7 +71,8 @@ export default async function BrandPage({ params, searchParams }: { params: Prom
   ].filter(Boolean) as [string, string, string][];
 
   const sections = [
-    ["sobre", "Sobre", null], ["campanhas", "Campanhas", open.length + collabs.length], ["criadores", "Criadores", creators.length],
+    ["sobre", "Sobre", null], ["campanhas", "Campanhas", open.length + collabs.length],
+    ...(products.length ? [["produtos", "Produtos", products.length] as const] : []), ["criadores", "Criadores", creators.length],
     ["cases", "Cases", cases.length], ["avaliacoes", "Avaliações", summary.list.length], ["publicacoes", "Publicações", posts.length],
   ] as const;
 
@@ -85,6 +93,7 @@ export default async function BrandPage({ params, searchParams }: { params: Prom
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Medal tier={b.tier} />
+              {isPro(u) && <ProBadge brand light />}
               {boostedProfiles.has(u.id) && <BoostTag />}
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold ring-1 ring-white/30">Marca</span>
             </div>
@@ -93,6 +102,7 @@ export default async function BrandPage({ params, searchParams }: { params: Prom
             <div className="mt-3"><SocialList links={{ ...(b.website ? { SITE: b.website } : {}), ...b.socialLinks }} /></div>
           </div>
           <div className="flex shrink-0 items-center gap-1 self-start rounded-2xl bg-white p-1.5 text-ink shadow-lg md:self-end">
+            {(hype.can || hype.count > 0) && <HypeButton targetId={u.id} initial={hype} />}
             {!mine && me.role !== "ADMIN" && <FavoriteButton targetUserId={u.id} initial={favs.has(u.id)} />}
             {!mine && <FollowButton targetId={u.id} initial={following.has(u.id)} big />}
             {mine && <Link href="/perfil" className="btn btn-sm">Editar perfil</Link>}
@@ -178,6 +188,14 @@ export default async function BrandPage({ params, searchParams }: { params: Prom
               </>
             )}
           </section>
+
+          {products.length > 0 && (
+            <section id="produtos" className="scroll-mt-36" data-testid="brand-products">
+              <h2 className="text-[1.6rem] font-extrabold">Produtos da marca</h2>
+              <p className="text-sm text-mute">O que a marca costuma divulgar ou oferecer em permuta.</p>
+              <ProductGrid items={products.slice(0, 12)} />
+            </section>
+          )}
 
           <section id="criadores" className="scroll-mt-36">
             <h2 className="text-[1.6rem] font-extrabold">Criadores que já trabalharam com a marca</h2>

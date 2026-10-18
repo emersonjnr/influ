@@ -20,12 +20,13 @@ const label = (ym: string) => `${LABEL[Number(ym.slice(5, 7)) - 1]}/${ym.slice(2
 export async function marketplaceAnalytics() {
   const [revenue, signups, funnel, niches, kpis, tiers] = await Promise.all([
     // receita por fonte e volume transacionado, por mês
-    q<{ month: string; fee: number; boost: number; credits: number; gmv: number }>(sql`
+    q<{ month: string; fee: number; boost: number; credits: number; subs: number; gmv: number }>(sql`
       with months as (${monthsSeries})
       select months.month,
         coalesce(sum(t.amount) filter (where t.type = 'TAXA'), 0)::int as fee,
         coalesce(-sum(t.amount) filter (where t.type = 'DESTAQUE'), 0)::int as boost,
         coalesce(-sum(t.amount) filter (where t.type = 'CREDITOS'), 0)::int as credits,
+        coalesce(-sum(t.amount) filter (where t.type = 'ASSINATURA'), 0)::int as subs,
         coalesce(sum(-t.amount) filter (where t.type = 'RETENCAO'), 0)::int as gmv
       from months left join transactions t on to_char(t.created_at at time zone 'America/Sao_Paulo', 'YYYY-MM') = months.month
       group by months.month order by months.month`),

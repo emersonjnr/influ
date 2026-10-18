@@ -16,22 +16,26 @@ import { db, deals, users, transactions } from "@/db";
 import { DealError } from "./deals";
 import { brl } from "./constants";
 
+import { activePlan, planLimits } from "./plans";
+
+/** Limite do plano Grátis (o Pro tem mais — veja lib/plans.ts) */
 export const DAILY_LIMIT: Record<string, number> = { INFLUENCER: 5, BRAND: 15 };
 export const CREDIT_PACK = { size: 5, price: 490 }; // +5 por R$ 4,90
 
 const startOfTodaySP = sql`(date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo')`;
 
 export async function quotaStatus(user: { id: string; role: string }) {
-  const limit = DAILY_LIMIT[user.role] ?? 0;
   const [[u], [c]] = await Promise.all([
-    db.select({ extra: users.extraCredits }).from(users).where(eq(users.id, user.id)),
+    db.select({ extra: users.extraCredits, plan: users.plan, planUntil: users.planUntil, role: users.role }).from(users).where(eq(users.id, user.id)),
     db.select({ n: sql<number>`count(*)::int` }).from(deals).where(and(
       eq(deals.createdById, user.id), isNull(deals.repeatOfId), gte(deals.createdAt, startOfTodaySP),
     )),
   ]);
+  const limit = u ? planLimits(u).dailyStarts : 0;
+  const pro = u ? activePlan(u) === "PRO" : false;
   const used = c?.n ?? 0, extra = u?.extra ?? 0;
   const freeLeft = Math.max(0, limit - used);
-  return { limit, used, extra, freeLeft, left: freeLeft + extra, unlimited: !limit };
+  return { limit, used, extra, freeLeft, left: freeLeft + extra, unlimited: !limit, pro };
 }
 export type Quota = Awaited<ReturnType<typeof quotaStatus>>;
 
@@ -45,7 +49,7 @@ export async function consumeQuota(user: { id: string; role: string }, isRepeat:
   if (!took.length) {
     const what = user.role === "BRAND" ? "propostas" : "candidaturas";
     throw new DealError(
-      `Você já usou as ${q.limit} ${what} de hoje. Amanhã renova! Se não quiser esperar, compre +${CREDIT_PACK.size} por ${brl(CREDIT_PACK.price)} na Carteira.`);
+      `Você já usou as ${q.limit} ${what} de hoje. Amanhã renova! Se não quiser esperar, compre +${CREDIT_PACK.size} por ${brl(CREDIT_PACK.price)} na Carteira${q.pro ? "" : " ou assine o Pro (mais por dia)"}.`);
   }
 }
 

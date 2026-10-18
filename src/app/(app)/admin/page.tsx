@@ -8,6 +8,8 @@ import { marketplaceAnalytics } from "@/lib/analytics";
 import { ColumnChart, DataTable, HBars, Legend } from "@/components/charts";
 import { compact } from "@/lib/constants";
 import { legalIncomplete } from "@/lib/legal";
+import { planMetrics } from "@/lib/subscription";
+import { hypeWeekTotal } from "@/lib/hype";
 import type { DealStatus, Tier } from "@/db/schema";
 
 export const metadata = { title: "Admin" };
@@ -16,13 +18,14 @@ export default async function Admin() {
   await requireUser("ADMIN");
   const q = <T,>(s: ReturnType<typeof sql>) => db.execute(s).then((r) => r.rows as T[]);
 
-  const a = await marketplaceAnalytics();
-  const [m] = await q<{ gmv: number; revenue: number; boostRevenue: number; creditRevenue: number; activeBoosts: number; held: number; users: number; flagged: number }>(sql`
+  const [a, pm, hy] = await Promise.all([marketplaceAnalytics(), planMetrics(), hypeWeekTotal()]);
+  const [m] = await q<{ gmv: number; revenue: number; boostRevenue: number; creditRevenue: number; subRevenue: number; activeBoosts: number; held: number; users: number; flagged: number }>(sql`
     select
       (select coalesce(sum(amount),0)::int from deals where paid_at is not null) as gmv,
       (select coalesce(sum(amount),0)::int from transactions where type = 'TAXA') as revenue,
       (select coalesce(-sum(amount),0)::int from transactions where type = 'DESTAQUE') as "boostRevenue",
       (select coalesce(-sum(amount),0)::int from transactions where type = 'CREDITOS') as "creditRevenue",
+      (select coalesce(-sum(amount),0)::int from transactions where type = 'ASSINATURA') as "subRevenue",
       (select count(*)::int from boosts where starts_at <= now() and ends_at > now()) as "activeBoosts",
       (select coalesce(sum(escrow_amount),0)::int from deals) as held,
       (select count(*)::int from users where role <> 'ADMIN') as users,
@@ -50,7 +53,7 @@ export default async function Admin() {
       )}
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Receita total" value={brl(m.revenue + m.boostRevenue + m.creditRevenue)} money />
+        <Kpi label="Receita total" value={brl(m.revenue + m.boostRevenue + m.creditRevenue + m.subRevenue)} money />
         <Kpi label="Receita de comissões (10%)" value={brl(m.revenue)} money />
         <Kpi label={`Receita de destaques (${m.activeBoosts} ativos)`} value={brl(m.boostRevenue)} money />
         <Kpi label="Volume transacionado (GMV)" value={brl(m.gmv)} />
@@ -60,13 +63,27 @@ export default async function Admin() {
         <Kpi label="Mensagens bloqueadas p/ desvio" value={String(m.flagged)} />
       </dl>
 
+      <section>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <h2 className="text-xl font-bold">Assinaturas (receita recorrente)</h2>
+          <Link href="/planos" className="text-sm font-semibold text-brand-deep underline">Ver tabela de planos</Link>
+        </div>
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Receita recorrente mensal (MRR)" value={brl(pm.mrr)} money />
+          <Kpi label="Criadores Pro" value={`${pm.pro_influencers} de ${pm.influencers}`} />
+          <Kpi label="Marcas Pro" value={`${pm.pro_brands} de ${pm.brands}`} />
+          <Kpi label="Conversão Grátis → Pro" value={`${(pm.conversion * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} />
+        </dl>
+        <p className="mt-2 text-sm text-mute">🔥 Comunidade: <b>{hy.n}</b> hypes nos últimos 7 dias, dados por <b>{hy.givers}</b> contas (engajamento gratuito, separado do destaque pago).</p>
+      </section>
+
       {/* ===== analytics: crescimento, receita e saúde do marketplace ===== */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="panel p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="display text-lg font-bold">Receita por mês</h2>
-              <p className="text-sm text-mute">As três fontes de receita da Influ, empilhadas.</p>
+              <p className="text-sm text-mute">As quatro fontes de receita da Influ, empilhadas.</p>
             </div>
             <Legend series={REV} />
           </div>
@@ -242,6 +259,7 @@ const REV = [
   { key: "fee", name: "Comissões (10%)", color: "#00a3ad" },
   { key: "boost", name: "Destaques", color: "#7c3aed" },
   { key: "credits", name: "Pacotes de candidaturas", color: "#f26a13" },
+  { key: "subs", name: "Planos Pro", color: "#d6336c" },
 ];
 const GMV = [{ key: "gmv", name: "GMV", color: "#00a3ad" }];
 const SIGN = [

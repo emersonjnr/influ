@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { canInteract, compact, PLATFORM_LABEL } from "@/lib/constants";
 import { Avatar, Empty, Medal, PageTitle, Stars } from "@/components/ui";
 import { FavoriteButton } from "@/components/favorite-button";
+import { isLive } from "@/lib/visible";
 
 export const metadata = { title: "Favoritos" };
 
@@ -24,7 +25,7 @@ export default async function Favoritos() {
           const tier = t.influencer?.tier ?? t.brand?.tier;
           const name = t.brand?.companyName ?? t.name;
           const href = t.influencer ? `/influenciadores/${t.id}` : `/marcas/${t.id}`;
-          const open = t.brand?.campaigns.filter((c) => c.open).length ?? 0;
+          const open = t.brand?.campaigns.filter(isLive).length ?? 0;
           const ok = myTier && tier ? canInteract(myTier, tier) : false;
           return (
             <li key={t.id} className="panel relative flex flex-col p-4">

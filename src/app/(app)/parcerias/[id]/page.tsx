@@ -5,7 +5,7 @@ import { asaasSandbox } from "@/lib/asaas";
 import { ChargeCard, TaxIdForm } from "@/components/payment-ui";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
-import { db, messages } from "@/db";
+import { db, messages, brandProfiles } from "@/db";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { loadDeal, type FullDeal } from "@/lib/deals";
 import { activeLink, actAs, type Actor } from "@/lib/agency";
@@ -56,6 +56,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             {d.recurring && <span className="badge bg-violet-soft text-violet">🔁 Mensal · ciclo {d.cycle}</span>}
             {d.scriptRequired && <span className="badge bg-brand-soft text-brand-deep">📝 Roteiro aprovado antes</span>}
             {d.collabId && <a href={`/collabs/${d.collabId}`} className="badge bg-pink-soft text-pink">👥 Collab em grupo</a>}
+            {d.distributedId && <a href={`/distribuidas/${d.distributedId}`} className="badge bg-brand-soft text-brand-deep">🧩 Campanha distribuída</a>}
           </div>
           <StatusPill status={d.status} />
         </div>
@@ -406,14 +407,18 @@ function BarterBox({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand
   );
 }
 
-function TermsForm({ d, brand }: { d: FullDeal; brand: boolean }) {
+async function TermsForm({ d, brand }: { d: FullDeal; brand: boolean }) {
+  // catálogo da marca para escolher a permuta com um clique
+  const P = await import("@/lib/products");
+  const bp = brand ? await db.query.brandProfiles.findFirst({ where: eq(brandProfiles.userId, d.brandId) }) : null;
+  const products = bp ? (await P.listProducts(bp.id, true)).map((p) => ({ id: p.id, name: p.name, price: p.price })) : [];
   const deadline = d.deadline ? new Date(d.deadline).toISOString().slice(0, 10) : "";
   return (
     <details className="mt-4">
       <summary className="cursor-pointer text-sm font-semibold text-plum">Alterar proposta</summary>
       <ActionForm action={A.updateTermsAction} hidden={{ dealId: d.id }} className="mt-3 flex flex-col gap-3">
         <PaymentFields locked={!brand} defaultType={d.paymentType} defaultAmount={d.amount ? (d.amount / 100).toFixed(2).replace(".", ",") : ""}
-          defaultBarter={d.barterDescription ?? ""} defaultBarterValue={d.barterValue ? (d.barterValue / 100).toFixed(0) : ""} />
+          defaultBarter={d.barterDescription ?? ""} defaultBarterValue={d.barterValue ? (d.barterValue / 100).toFixed(0) : ""} products={products} />
         <label className="field"><span>Prazo</span><input name="deadline" type="date" className="input" defaultValue={deadline} /></label>
         {brand && <DealOptionsFields scriptRequired={d.scriptRequired} recurring={d.recurring} />}
         <label className="field"><span>Rede</span>

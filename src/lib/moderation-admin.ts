@@ -3,7 +3,7 @@
 // em admin_actions (quem fez, quando e por quê) e a pessoa recebe aviso por e-mail.
 import "server-only";
 import { and, desc, eq, gt, ilike, or, sql, type SQL } from "drizzle-orm";
-import { db, users, deals, messages, adminActions, influencerProfiles, brandProfiles, offers, campaigns, collabs, payouts } from "@/db";
+import { db, users, deals, messages, adminActions, influencerProfiles, brandProfiles, offers, campaigns, collabs, payouts, distributedCampaigns } from "@/db";
 import type { CurrentUser } from "./auth";
 import { DealError } from "./deals";
 import { deleteAccount, deletionBlockers } from "./account";
@@ -123,6 +123,10 @@ export async function ban(admin: CurrentUser, id: string, reasonRaw: string) {
     if (bp) await tx.update(campaigns).set({ open: false }).where(eq(campaigns.brandId, bp.id));
     await tx.update(collabs).set({ open: false }).where(eq(collabs.brandId, id));
   });
+  // campanhas distribuídas abertas: encerra e devolve a verba não usada para a carteira da marca
+  const { closeDistributed } = await import("./distributed");
+  const openDist = await db.select({ id: distributedCampaigns.id }).from(distributedCampaigns).where(and(eq(distributedCampaigns.brandId, id), eq(distributedCampaigns.open, true)));
+  for (const dcRow of openDist) await closeDistributed(admin, dcRow.id).catch(() => 0);
   await log(admin, id, "BANIMENTO", reason);
   await notify({ userId: id, kind: "CONTA", title: "Sua conta foi encerrada", body: reason,
     email: { subject: "Sua conta na Influ foi encerrada", paragraphs: [`Motivo: <b>${escapeHtml(reason)}</b>.`, `Valores que você tenha a receber de parcerias concluídas continuam garantidos; a equipe vai entrar em contato.`], cta: "Ver os Termos de Uso" } });

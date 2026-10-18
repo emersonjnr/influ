@@ -7,6 +7,9 @@ import { BOOST_PLANS, BOOST_SLOTS, TIERS, TIER_INFO, boostPrice, brl, dateBR, vi
 import { Medal, PageTitle } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { buyBoostAction } from "@/app/actions";
+import { discounted } from "@/lib/boosts";
+import { planLimits } from "@/lib/plans";
+import { liveCampaign } from "@/lib/visible";
 
 export const metadata = { title: "Destaque" };
 
@@ -16,9 +19,10 @@ export default async function Destaque({ searchParams }: { searchParams: Promise
   const { campanha } = await searchParams;
   const tier = userTier(me);
   const isBrand = me.role === "BRAND";
-  const myCampaigns = isBrand ? await db.select().from(campaigns).where(and(eq(campaigns.brandId, me.brand!.id), eq(campaigns.open, true))) : [];
+  const myCampaigns = isBrand ? await db.select().from(campaigns).where(and(eq(campaigns.brandId, me.brand!.id), liveCampaign())) : [];
   const history = await db.query.boosts.findMany({ where: eq(boosts.userId, me.id), orderBy: desc(boosts.createdAt), with: { campaign: true } });
   const now = new Date();
+  const off = planLimits(me).boostDiscount;
   const audience = visibleTiers(tier).map((t) => TIER_INFO[t].label).join(", ");
 
   return (
@@ -50,13 +54,14 @@ export default async function Destaque({ searchParams }: { searchParams: Promise
           <legend className="display mb-3 text-lg font-bold">Escolha o período</legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {BOOST_PLANS.map((p, i) => {
-              const price = boostPrice(tier, p.days);
+              const full = boostPrice(tier, p.days), price = discounted(full, off);
               return (
                 <label key={p.days} className="panel relative cursor-pointer p-5 has-[:checked]:border-ink has-[:checked]:ring-2 has-[:checked]:ring-ink">
                   <input type="radio" name="days" value={p.days} defaultChecked={i === 1} className="sr-only" />
                   {i === 2 && <span className="absolute right-4 top-4 rounded-full bg-jade-soft px-2 py-0.5 text-xs font-bold text-jade">Melhor preço por dia</span>}
                   <p className="font-semibold text-ink-soft">{p.label}</p>
                   <p className="display mt-1 text-[2rem] font-extrabold">{brl(price)}</p>
+                  {off > 0 && <p className="text-xs font-semibold text-violet"><s className="text-mute">{brl(full)}</s> · {off * 100}% off do Pro</p>}
                   <p className="text-sm text-mute">{brl(Math.round(price / p.days))} por dia</p>
                 </label>
               );
