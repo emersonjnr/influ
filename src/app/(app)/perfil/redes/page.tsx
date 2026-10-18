@@ -40,7 +40,13 @@ export default async function Redes({ searchParams }: { searchParams: Promise<{ 
       {/* conexão oficial: números confirmados pela própria rede */}
       <section className="panel p-5">
         <h2 className="display text-lg font-bold">Conecte suas redes e ganhe o selo ✓ verificado</h2>
-        <p className="mt-1 text-sm text-ink-soft">Você entra na própria rede e autoriza a Influ a <b>só ler</b> seus números. As marcas confiam muito mais em seguidores confirmados, e eles se atualizam sozinhos todo dia. Nunca publicamos nada por você.</p>
+        <p className="mt-1 text-sm text-ink-soft">Marcas confiam muito mais em seguidores confirmados, e quem tem o selo fecha mais parcerias. Os números se atualizam sozinhos todo dia.</p>
+        {/* explicação curta para quebrar a desconfiança de "dar acesso à minha conta" */}
+        <ul className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3" data-testid="connect-trust">
+          <li className="rounded-xl bg-bg p-3"><b className="block">🔐 Login no site oficial</b><span className="text-mute">Você entra no Instagram, TikTok ou Google, não na Influ. Nunca vemos sua senha.</span></li>
+          <li className="rounded-xl bg-bg p-3"><b className="block">👀 Só leitura</b><span className="text-mute">Lemos seguidores, visualizações e publicações. Não postamos, não mandamos mensagem e não seguimos ninguém por você.</span></li>
+          <li className="rounded-xl bg-bg p-3"><b className="block">↩️ Desconecte quando quiser</b><span className="text-mute">Aqui na Influ ou nas configurações da própria rede. O acesso some na hora.</span></li>
+        </ul>
         {[["Redes sociais", PROVIDERS.filter((p) => !(STREAM_PLATFORMS as readonly string[]).includes(p))], ["🎮 Lives e streaming", PROVIDERS.filter((p) => (STREAM_PLATFORMS as readonly string[]).includes(p))]].map(([title, list]) => (
           <div key={title as string} className="mt-4">
             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-mute">{title as string}</p>
