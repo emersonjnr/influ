@@ -88,6 +88,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 {(me.role === "ADMIN" ? [
                   ["/admin", "Painel da plataforma"],
                   ["/admin/usuarios", "Contas e moderação"],
+                  ["/admin/lista", "Lista de espera"],
                   ["/admin/pagamentos", "Pagamentos"],
                   ["/admin/erros", "Erros do sistema"],
                   ["/admin/emails", "Mensagens enviadas"],
@@ -106,7 +107,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   ["/carteira", `Carteira · ${brl(me.balance)}`],
                   ["/planos", isPro(me) ? "⭐ Meu plano Pro" : "⭐ Planos · conheça o Pro"],
                   me.influencer ? ["/conversas", "Conversas com criadores"] : null,
-                  ["/distribuidas", me.influencer ? "🧩 Vagas pagas (distribuídas)" : "🧩 Campanhas distribuídas"],
+                  me.brand ? ["/vagas", "👥 Campanhas com várias vagas"] : null,
                   ["/destaque", "Ficar em destaque"],
                   ["/favoritos", "Favoritos"],
                   ["/notificacoes", "Notificações"],

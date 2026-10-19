@@ -17,7 +17,7 @@ export default async function Distribuidas() {
     const list = await openForCreator(me, 60);
     return (
       <div>
-        <PageTitle title="Vagas pagas de campanhas distribuídas" sub="Marcas (inclusive grandes) dividem a verba entre muitos criadores. O pagamento já está depositado: entrou, assinou, produziu e recebeu." />
+        <PageTitle title="📣 Vagas pagas" sub="Marcas (inclusive grandes) dividem a verba entre muitos criadores. O pagamento já está depositado: entrou, assinou, produziu e recebeu." />
         {list.length ? (
           <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">{list.map((c) => <li key={c.id}><DistCard c={c} /></li>)}</ul>
         ) : <Empty title="Nenhuma vaga aberta para o seu perfil agora" text="Novas campanhas distribuídas aparecem aqui e no seu Início." />}
@@ -29,8 +29,8 @@ export default async function Distribuidas() {
     : await listMine(me.id);
   return (
     <div>
-      <PageTitle title="Campanhas distribuídas" sub="Uma verba para muitos criadores: um termo, um depósito e um painel para acompanhar tudo."
-        action={me.role === "BRAND" ? <Link href="/distribuidas/nova" className={`btn ${planLimits(me).distributed ? "" : "btn-pro"}`}>{planLimits(me).distributed ? "Nova campanha distribuída" : "⭐ Nova (Pro)"}</Link> : undefined} />
+      <PageTitle title="📣 Divulgações em escala" sub="Uma verba para muitos criadores: um termo, um depósito e um painel para acompanhar tudo."
+        action={me.role === "BRAND" ? <Link href="/distribuidas/nova" className={`btn ${planLimits(me).distributed ? "" : "btn-pro"}`}>{planLimits(me).distributed ? "Nova divulgação em escala" : "⭐ Nova (Pro)"}</Link> : undefined} />
       {!rows.length ? <Empty title="Nenhuma campanha distribuída ainda" text="Ideal para lançamentos: dezenas de criadores falando do seu produto na mesma semana." href="/distribuidas/nova" cta="Criar a primeira" /> : (
         <ul className="flex flex-col gap-3">
           {rows.map(({ dc, used, done, pending }) => (

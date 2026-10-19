@@ -77,7 +77,7 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
       </Rail>
     ),
     2: collabsOpen.length > 0 ? (
-      <Rail title="👥 Collabs em grupo" href="/collabs">
+      <Rail title="🎉 Eventos em grupo" href="/vagas">
         {collabsOpen.map((c) => <div key={c.id} className="w-56 shrink-0"><CollabCard c={c} /></div>)}
       </Rail>
     ) : null,

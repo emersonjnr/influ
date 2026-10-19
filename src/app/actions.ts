@@ -11,7 +11,7 @@ import { db, users, agencyProfiles, loginAttempts, influencerProfiles, brandProf
 import { cleanText } from "@/lib/moderation";
 import type { SocialLinks } from "@/db/schema";
 import { createSession, destroySession, requireUser, type CurrentUser } from "@/lib/auth";
-import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS, brl } from "@/lib/constants";
+import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS, brl, MIN_FOLLOWERS } from "@/lib/constants";
 import { saveImage } from "@/lib/media";
 import { buyBoost } from "@/lib/boosts";
 import * as D from "@/lib/deals";
@@ -123,6 +123,7 @@ const signupSchema = z.object({
 
 export async function signupAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
+    if (process.env.WAITLIST_MODE === "1") return { error: "Estamos em pré-lançamento: entre na lista de espera e sua conta é criada no dia." };
     const base = signupSchema.parse(Object.fromEntries(fd));
     if (!(await rateLimit(`signup:ip:${await clientIp()}`, 10, 3600))) return { error: "Muitos cadastros a partir desta rede. Tente de novo mais tarde." };
     if (fd.get("terms") !== "on") return { error: "Para criar a conta, aceite os Termos de Uso e a Política de Privacidade." };
@@ -156,6 +157,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       const perNetwork = platforms.map((p) => ({ platform: p, followers: Number(str(fd, `followers_${p}`).replace(/\D/g, "")) }));
       if (perNetwork.some((n) => !n.followers)) return { error: "Informe os seguidores de cada rede escolhida." };
       const followers = perNetwork.reduce((a, b) => a + b.followers, 0);
+      if (followers < MIN_FOLLOWERS) return { error: `Por enquanto a Influ aceita criadores a partir de ${MIN_FOLLOWERS.toLocaleString("pt-BR")} seguidores (somando as redes). Entre na lista de espera e avisamos quando você chegar lá!` };
       // idade: 13+ obrigatório; de 13 a 17, dados do responsável (autoriza por e-mail)
       const { ageFrom, checkGuardian, MIN_AGE, ADULT_AGE } = await import("@/lib/minors");
       const birthDate = str(fd, "birthDate"); const age = ageFrom(birthDate);
@@ -1306,5 +1308,72 @@ export async function distributedBulkAction(_: ActionState, fd: FormData): Promi
     else if (what === "close") { const r = await DIST.closeDistributed(me, id); msg = `Campanha encerrada.${r ? ` ${brl(r)} da verba não usada voltaram para a sua carteira.` : ""}`; }
     revalidatePath(`/distribuidas/${id}`); revalidatePath("/carteira");
     return { ok: msg };
+  });
+}
+
+// ======================= LISTA DE ESPERA =======================
+export async function joinWaitlistAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    if (!(await rateLimit(`waitlist:ip:${await clientIp()}`, 8, 3600))) return { error: "Muitos cadastros a partir desta rede. Tente de novo mais tarde." };
+    const W = await import("@/lib/waitlist");
+    const h = await headers();
+    const socials = PLATFORMS.map((p) => ({ platform: p, handle: str(fd, `handle_${p}`), followers: Number(str(fd, `followers_${p}`).replace(/\D/g, "")) || 0 }))
+      .filter((s) => s.handle || s.followers);
+    const e = await W.join({
+      kind: str(fd, "kind"), name: str(fd, "name"), email: str(fd, "email"), phone: str(fd, "phone"), city: str(fd, "city"), state: str(fd, "state"), ref: str(fd, "ref"),
+      birthDate: str(fd, "birthDate"), guardian: { name: str(fd, "guardianName"), email: str(fd, "guardianEmail"), taxId: str(fd, "guardianTaxId"), relation: str(fd, "guardianRelation") },
+      handle: str(fd, "handle"), socials, niches: list(fd, "niches"), contentTypes: list(fd, "contentTypes"),
+      priceFrom: toCents(fd.get("priceFrom")), acceptsBarter: fd.get("acceptsBarter") === "on", inPerson: fd.get("inPerson") === "on", bio: str(fd, "bio"),
+      companyName: str(fd, "companyName"), segment: str(fd, "segment"), monthlyBudget: toCents(fd.get("monthlyBudget")), website: str(fd, "website"),
+      lookingFor: str(fd, "lookingFor"), campaignIdea: str(fd, "campaignIdea"),
+      consent: fd.get("consent") === "on", whatsappOptIn: fd.get("whatsappOptIn") === "on",
+    }, `IP ${await clientIp()} · ${h.get("user-agent") ?? ""}`);
+    return { ok: "Quase lá! Enviamos um link para o seu e-mail: confirme para garantir seu lugar na fila.", data: { below: W.belowMin(e), email: e.email } };
+  });
+}
+
+export async function waitlistReviewAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    await requireUser("ADMIN");
+    const W = await import("@/lib/waitlist");
+    const what = str(fd, "what");
+    if (what === "recommended") { const n = await W.approveRecommended(); return { ok: `${n} recomendado(s) aprovado(s).` }; }
+    const ids = list(fd, "ids");
+    if (!ids.length) return { error: "Marque pelo menos um cadastro." };
+    const status = what === "reject" ? "RECUSADO" : what === "reset" ? "PENDENTE" : "APROVADO";
+    const n = await W.review(ids, status);
+    revalidatePath("/admin/lista");
+    return { ok: `${n} cadastro(s) ${status === "APROVADO" ? "aprovado(s)" : status === "RECUSADO" ? "recusado(s)" : "voltaram para pendente"}.` };
+  });
+}
+
+export async function waitlistNoteAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    await requireUser("ADMIN");
+    const { waitlist } = await import("@/db");
+    await db.update(waitlist).set({ adminNote: cleanText(str(fd, "note")).slice(0, 300) || null }).where(eq(waitlist.id, str(fd, "id")));
+    return { ok: "Anotação salva." };
+  });
+}
+
+export async function waitlistActivateAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    await requireUser("ADMIN");
+    if (str(fd, "confirm").toUpperCase() !== "ATIVAR") return { error: "Digite ATIVAR para confirmar." };
+    const W = await import("@/lib/waitlist");
+    const r = await W.activateApproved();
+    revalidatePath("/admin/lista");
+    return { ok: `${r.created} conta(s) criada(s) e avisada(s) por e-mail. ${r.boosted} pessoa(s) ganharam 7 dias de destaque pelas indicações.${r.failed.length ? ` Não ativadas: ${r.failed.join(" · ")}` : ""}` };
+  });
+}
+
+export async function waitlistPurgeAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    await requireUser("ADMIN");
+    if (str(fd, "confirm").toUpperCase() !== "APAGAR LISTA") return { error: "Digite APAGAR LISTA para confirmar." };
+    const W = await import("@/lib/waitlist");
+    const n = await W.purge();
+    revalidatePath("/admin/lista");
+    return { ok: `Lista encerrada: ${n} pré-cadastro(s) apagado(s). As contas ativadas continuam normais.` };
   });
 }

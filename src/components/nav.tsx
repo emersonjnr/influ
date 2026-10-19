@@ -21,6 +21,7 @@ function TopLinksInner({ role }: { role: string }) {
   const links = role === "ADMIN" ? [
     { href: "/admin", label: "Painel", on: path === "/admin" },
     { href: "/admin/usuarios", label: "Contas", on: path.startsWith("/admin/usuarios") },
+    { href: "/admin/lista", label: "Lista de espera", on: path.startsWith("/admin/lista") },
     { href: "/admin/pagamentos", label: "Pagamentos", on: path.startsWith("/admin/pagamentos") },
     { href: "/admin/erros", label: "Erros", on: path.startsWith("/admin/erros") },
     { href: "/admin/emails", label: "Mensagens", on: path.startsWith("/admin/emails") },
@@ -34,7 +35,7 @@ function TopLinksInner({ role }: { role: string }) {
     { href: "/painel", label: "Início", on: path === "/painel" },
     { href: "/explorar?tab=campanhas", label: "Campanhas", on: ex("campanhas", true) },
     { href: "/explorar?tab=marcas", label: "Marcas", on: ex("marcas") },
-    { href: "/collabs", label: "Collabs", on: path.startsWith("/collabs") },
+    { href: "/vagas", label: "Vagas", on: ["/vagas", "/collabs", "/distribuidas"].some((x) => path.startsWith(x)) },
     { href: "/feed", label: "Feed", on: path === "/feed" },
   ];
   return (

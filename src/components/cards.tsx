@@ -80,17 +80,17 @@ export type ServiceCardData = {
 export function ServiceCard({ s }: { s: ServiceCardData }) {
   const dur = formatDuration(s.durationSec);
   return (
-    <article className="group flex h-full flex-col">
+    <article className="group flex h-full flex-col rounded-2xl border border-line bg-white p-2 shadow-[0_2px_10px_rgba(16,39,43,.05)]">
       <Link href={`/servicos/${s.id}`} className="block">
         <Cover src={s.imageUrl} seed={s.id} title={`${s.format}${dur ? ` · ${dur}` : ""}`} sub={PLATFORM_LABEL[s.platform]} platform={s.platform} />
-        <h3 className="mt-2.5 line-clamp-2 text-[.95rem] font-semibold leading-snug group-hover:text-brand-deep">{s.title}</h3>
+        <h3 className="mt-2.5 line-clamp-2 px-1 text-[.95rem] font-semibold leading-snug group-hover:text-brand-deep">{s.title}</h3>
       </Link>
-      <p className="mt-1 text-xs text-mute">{s.format}{dur ? ` de ${dur}` : ""}</p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+      <p className="mt-1 px-1 text-xs text-mute">{s.format}{dur ? ` de ${dur}` : ""}</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
         <b className="text-[1.02rem] text-jade">{brl(s.price)}</b>
         {s.addons.length > 0 && <span className="perk perk-green">+{s.addons.length} extras</span>}
       </p>
-      <Link href={`/influenciadores/${s.userId}`} className="mt-auto flex items-center gap-2 border-t border-line pt-2.5 text-xs text-ink-soft hover:text-brand-deep">
+      <Link href={`/influenciadores/${s.userId}`} className="mt-auto flex items-center gap-2 border-t border-line px-1 pt-2.5 text-xs text-ink-soft hover:text-brand-deep">
         <Avatar name={s.name} size={28} src={s.avatarUrl} />
         <span className="min-w-0 flex-1 truncate">{s.handle} • {formatHours(s.deliveryHours ?? s.deliveryDays * 24)}</span>
         {s.boosted && <span className="badge badge-hot">Destaque</span>}
@@ -190,7 +190,8 @@ export function CampaignBanner({ c }: { c: { id: string; title: string; budget: 
 export function BrandTile({ b }: { b: { userId: string; companyName: string; segment: string; avatarUrl: string | null; coverUrl: string | null; rating: number; reviewsCount: number; openCampaigns: number; topBudget: number; tier: Tier; boosted?: boolean; boostId?: string | null } }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[0_2px_10px_rgba(16,39,43,.05)]">
-      <Link href={`/marcas/${b.userId}${b.boostId ? `?d=${b.boostId}` : ""}`} className="relative grid h-28 place-items-center overflow-hidden bg-brand-soft">
+      <Link href={`/marcas/${b.userId}${b.boostId ? `?d=${b.boostId}` : ""}`} className="relative grid h-28 place-items-center overflow-hidden"
+        style={b.coverUrl ? undefined : { background: `linear-gradient(135deg, ${PALETTES[[...b.userId].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTES.length].join(", ")})` }}>
         {b.coverUrl && <img src={b.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />}
         <span className="relative rounded-full bg-white p-1 shadow"><Avatar name={b.companyName} size={64} src={b.avatarUrl} /></span>
         {b.boosted && <span className="absolute left-2 top-2"><BoostTag /></span>}

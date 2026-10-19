@@ -8,7 +8,7 @@ export function CollabCard({ c }: { c: CollabItem }) {
   return (
     <Link href={`/collabs/${c.id}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[0_2px_10px_rgba(16,39,43,.05)] hover:border-pink">
       <div className="relative h-28 bg-gradient-to-br from-pink via-violet to-brand p-3 text-white">
-        <span className="badge bg-white/25 text-white">👥 Collab · {c.slots} criadores</span>
+        <span className="badge bg-white/25 text-white">🎉 Evento em grupo · {c.slots} criadores</span>
         <p className="absolute bottom-2 left-3 right-3 line-clamp-2 font-extrabold leading-tight">{c.title}</p>
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3 text-sm">

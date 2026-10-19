@@ -113,17 +113,20 @@ export default async function Inicio() {
 
       <WhoSaved me={me} />
 
-      {distOpen.length > 0 && (
+      {(distOpen.length > 0 || collabsOpen.length > 0) && (
         <section>
-          <SectionHead title="🧩 Vagas pagas para o seu nível" sub="Campanhas distribuídas: o dinheiro já está depositado. Entrou, produziu, recebeu." href="/distribuidas" />
-          <div className="rail">{distOpen.map((c) => <DistCard key={c.id} c={c} />)}</div>
+          <SectionHead title="🙋 Vagas abertas para você" sub="📣 Vagas pagas (o dinheiro já está depositado) e 🎉 eventos em grupo com data marcada" href="/vagas" />
+          <div className="rail">
+            {distOpen.map((c) => <DistCard key={c.id} c={c} />)}
+            {collabsOpen.map((c) => <CollabCard key={c.id} c={c} />)}
+          </div>
         </section>
       )}
       {isBrand && (
-        <Link href="/distribuidas" className="flex flex-wrap items-center gap-4 rounded-[24px] border-2 border-dashed border-brand/40 bg-white p-5">
-          <span className="text-4xl" aria-hidden>🧩</span>
-          <span className="min-w-0 flex-1"><b className="display block text-xl">Campanha distribuída</b><span className="text-sm text-mute">Divida uma verba entre dezenas de micro e pequenos criadores, de qualquer nível. Um termo, um depósito, um painel.</span></span>
-          <span className="btn">Conhecer</span>
+        <Link href="/vagas" className="flex flex-wrap items-center gap-4 rounded-[24px] bg-gradient-to-r from-violet via-pink to-hot p-5 text-white" data-testid="vagas-banner">
+          <span className="text-4xl" aria-hidden>👥</span>
+          <span className="min-w-0 flex-1"><b className="display block text-xl">Campanha com várias vagas</b><span className="text-sm text-white/90">🎉 Evento em grupo com data marcada, ou 📣 divulgação em escala com dezenas de criadores. Escolha pela intenção.</span></span>
+          <span className="btn btn-white">Escolher</span>
         </Link>
       )}
 
@@ -138,20 +141,6 @@ export default async function Inicio() {
       </section>
 
       {!small && nearSection}
-
-      {collabsOpen.length > 0 && (
-        <section>
-          <SectionHead title="👥 Collabs em grupo" sub="Ações com vários criadores juntos: cada um com seu contrato e pagamento" href="/collabs" />
-          <div className="rail">{collabsOpen.map((c) => <CollabCard key={c.id} c={c} />)}</div>
-        </section>
-      )}
-      {isBrand && (
-        <Link href="/collabs/nova" className="flex flex-wrap items-center gap-4 rounded-[24px] bg-gradient-to-r from-violet via-pink to-hot p-5 text-white">
-          <span className="text-4xl">👥</span>
-          <span className="min-w-0 flex-1"><b className="display block text-xl">Collab em grupo</b><span className="text-sm text-white/90">Inauguração, lançamento ou evento com vários criadores ao mesmo tempo. Um chat para o grupo, um contrato para cada um.</span></span>
-          <span className="btn btn-white">Criar collab</span>
-        </Link>
-      )}
 
       {/* serviços: o "cardápio" */}
       <section>

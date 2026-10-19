@@ -26,7 +26,7 @@ export default async function Campanhas() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-mute">O que sua marca precisa divulgar. Influenciadores do seu nível e dos vizinhos veem e se candidatam.</p>
         <span className="flex flex-wrap gap-2">
-          <Link href="/distribuidas" className="btn btn-ghost">🧩 Distribuídas</Link>
+          <Link href="/vagas" className="btn btn-ghost">👥 Várias vagas</Link>
           <Link href="/campanhas/nova" className="btn">Nova campanha</Link>
         </span>
       </div>

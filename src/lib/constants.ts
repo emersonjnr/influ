@@ -180,3 +180,6 @@ export function nowLocalInput(plusMinutes = 0) {
   const d = new Date(Date.now() + plusMinutes * 60_000);
   return d.toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo", hour12: false }).slice(0, 16).replace(" ", "T");
 }
+
+/** Mínimo de seguidores (somando as redes) para um criador entrar na Influ. Mude aqui ou com MIN_FOLLOWERS. */
+export const MIN_FOLLOWERS = Number(process.env.MIN_FOLLOWERS ?? 1000);

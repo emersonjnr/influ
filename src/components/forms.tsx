@@ -14,8 +14,9 @@ export function SubmitButton({ children, className = "btn", pending: pendingText
 }
 
 export function ActionForm({
-  action, children, className, hidden,
+  action, children, className, hidden, id,
 }: {
+  id?: string;
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   children: React.ReactNode;
   className?: string;
@@ -39,7 +40,7 @@ export function ActionForm({
     }
   }, [state]);
   return (
-    <form ref={formRef} action={formAction} className={className} onSubmit={(e) => { sent.current = [...new FormData(e.currentTarget).entries()]; }}>
+    <form ref={formRef} id={id} action={formAction} className={className} onSubmit={(e) => { sent.current = [...new FormData(e.currentTarget).entries()]; }}>
       {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {children}
       <FormMessage state={state} />

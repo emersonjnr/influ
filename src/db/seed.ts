@@ -19,7 +19,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     const r = await db.execute(sql`select count(*)::int as n from users`);
     if ((r.rows[0] as { n: number }).n > 0) return { skipped: true, message: "Banco já tem dados, seed ignorado." };
   }
-  await db.execute(sql`TRUNCATE distributed_applications, distributed_campaigns, brand_products, hypes, peer_messages, peer_threads, rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
+  await db.execute(sql`TRUNCATE waitlist, distributed_applications, distributed_campaigns, brand_products, hypes, peer_messages, peer_threads, rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
 
   const pass = await bcrypt.hash("influ123", 10);
   const days = (n: number) => new Date(Date.now() + n * 86400_000);
@@ -590,6 +590,28 @@ async function seedDistributed() {
   await db.execute(sql`insert into distributed_applications (id, distributed_id, influencer_id, message, created_at)
     select gen_random_uuid()::text, 'dist-demo-vitta', u.id, 'Faço conteúdo de treino em casa e meu público é 80% feminino!', now() - interval '5 hours'
     from users u join influencer_profiles p on p.user_id = u.id where p.niches && array['fitness'] and p.tier in ('BRONZE','PRATA') and u.birth_date is null and u.email like '%@gen.influ.app' order by u.email limit 3`);
+
+  // lista de espera de demonstração (para ver a curadoria em Admin → Lista de espera)
+  type W = [string, string, string, string, string, [string, string, number][], string[], number | null, string | null, string | null, boolean, string | null, number];
+  const wl: W[] = [
+    ["INFLUENCER", "Carla Nunes", "carla", "Santos", "SP", [["INSTAGRAM", "@carlanaestrada", 18400], ["TIKTOK", "@carla.viaja", 9200]], ["viagem", "lifestyle"], 40000, "Roteiros baratos pela Baixada e litoral norte.", null, true, null, 3],
+    ["INFLUENCER", "Diego Rocha", "diego", "São Vicente", "SP", [["YOUTUBE", "@diegogameplays", 52000], ["TWITCH", "@diegorocha", 8100]], ["games"], 60000, "Lives de FPS toda noite, público 16-24.", null, true, "CARLA", 2],
+    ["INFLUENCER", "Bruna Lima", "bruna", "Guarujá", "SP", [["INSTAGRAM", "@brunafit", 3100]], ["fitness"], 15000, "Treinos curtos para quem trabalha o dia todo.", null, true, "CARLA", 1],
+    ["INFLUENCER", "Lucas Pequeno", "lucas", "Praia Grande", "SP", [["TIKTOK", "@lucaspq", 420]], ["humor"], null, null, null, true, null, 1],
+    ["INFLUENCER", "Ana Paula Reis", "anapaula", "Santos", "SP", [["INSTAGRAM", "@anapaulareis", 7600]], ["beleza"], null, null, null, false, null, 0],
+    ["BRAND", "Rafael Torres", "pizzariabella", "Santos", "SP", [["INSTAGRAM", "@pizzariabella", 12000]], ["gastronomia"], 250000, "Criadores de gastronomia da Baixada", "Rodízio novo às quartas", true, "CARLA", 2],
+    ["BRAND", "Fernanda Alves", "lojaonda", "Guarujá", "SP", [], ["moda"], 600000, "Criadoras de moda praia", null, true, null, 1],
+  ];
+  for (const [kind, name, slug, city, state, socials, niches, money, text, idea, confirmed, ref, days] of wl) {
+    const brand = kind === "BRAND";
+    await db.execute(sql`insert into waitlist (id, kind, name, email, phone, city, state, birth_date, handle, socials, followers, niches, content_types, price_from, bio,
+        company_name, segment, monthly_budget, looking_for, campaign_idea, consent_at, consent_meta, confirmed_at, ref_code, referred_by, created_at)
+      values (gen_random_uuid()::text, ${kind}, ${name}, ${slug + "@lista.demo.influ.app"}, '13990000000', ${city}, ${state}, ${brand ? null : "1995-04-12"},
+        ${socials[0]?.[1] ?? null}, ${JSON.stringify(socials.map(([platform, handle, followers]) => ({ platform, handle, followers })))}::jsonb, ${brand ? 0 : socials.reduce((a, x) => a + x[2], 0)},
+        ${brand ? "{}" : `{${niches.join(",")}}`}::text[], ${brand ? "{}" : "{Reels,Stories}"}::text[], ${brand ? null : money}, ${brand ? null : text},
+        ${brand ? name === "Rafael Torres" ? "Pizzaria Bella Napoli" : "Loja Onda Praia" : null}, ${brand ? niches[0] : null}, ${brand ? money : null}, ${brand ? text : null}, ${idea},
+        now() - make_interval(days => ${days}), 'demonstração', ${confirmed ? sql`now() - make_interval(days => ${days})` : null}, ${slug.toUpperCase().slice(0, 6)}, ${ref}, now() - make_interval(days => ${days}))`);
+  }
 }
 
 /** Perfis fictícios sem foto recebem ilustrações (veja src/lib/illustrations.ts). Fotos que já existem não mudam. */

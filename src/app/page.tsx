@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { waitlistOpen } from "@/lib/waitlist";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { getSession } from "@/lib/auth";
@@ -37,6 +38,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
            (select count(*)::int from brand_profiles) as brands,
            (select count(*)::int from campaigns where open) as camps`).then((r) => r.rows);
 
+  const pre = waitlistOpen(); // pré-lançamento: tudo leva para a lista de espera
   return (
     <div className="min-h-dvh">
       {/* ===== 1ª dobra: imagem colorida ocupando a tela toda ===== */}
@@ -49,7 +51,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
             ) : (
               <>
                 <Link href="/login" className="btn btn-glass">Entrar</Link>
-                <Link href="/cadastro" className="btn btn-white">Criar conta</Link>
+                <Link href={pre ? "/lista-de-espera" : "/cadastro"} className="btn btn-white">{pre ? "Lista de espera" : "Criar conta"}</Link>
               </>
             )}
           </div>
@@ -58,7 +60,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-6 px-4 pb-6 pt-4 md:grid-cols-[1.15fr_1fr] md:gap-10">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/18 px-3 py-1 text-sm font-semibold backdrop-blur ring-1 ring-white/40">
-              <span className="size-2 rounded-full bg-[#7CFFB2] shadow-[0_0_10px_#7CFFB2]" /> {stats.camps} campanhas abertas agora
+              <span className="size-2 rounded-full bg-[#7CFFB2] shadow-[0_0_10px_#7CFFB2]" /> {pre ? "Pré-lançamento · garanta seu lugar" : `${stats.camps} campanhas abertas agora`}
             </span>
             <h1 className="hero-title mt-5">
               Parceria<br />do seu <span className="hero-word">tamanho.</span>
@@ -72,16 +74,23 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
                 <Link href="/painel" className="btn btn-white h-13 px-7 text-base">Ir para a vitrine →</Link>
               ) : (
                 <>
-                  <Link href="/cadastro?tipo=BRAND" className="btn btn-white h-13 px-7 text-base">Sou marca</Link>
-                  <Link href="/cadastro?tipo=INFLUENCER" className="btn btn-glass h-13 px-7 text-base">Sou influenciador</Link>
+                  <Link href={pre ? "/lista-de-espera?tipo=marca" : "/cadastro?tipo=BRAND"} className="btn btn-white h-13 px-7 text-base">Sou marca</Link>
+                  <Link href={pre ? "/lista-de-espera?tipo=criador" : "/cadastro?tipo=INFLUENCER"} className="btn btn-glass h-13 px-7 text-base">Sou influenciador</Link>
                 </>
               )}
             </div>
+            {pre ? (
+              <p className="mt-5 text-sm text-white/85" data-testid="pre-launch">
+                Entre na lista de espera: sua conta é criada automaticamente no lançamento.{" "}
+                <Link href="/como-funciona" className="font-bold underline underline-offset-4">Veja como funciona</Link>
+              </p>
+            ) : (
             <p className="mt-5 text-sm text-white/85">
               <b>{stats.inf}</b> influenciadores · <b>{stats.brands}</b> marcas
               {!session && <> · já tem conta? <Link href="/login" className="font-bold underline underline-offset-4">Entrar</Link></>}
               {!session && <><br />É agência? <Link href="/cadastro?tipo=AGENCY" className="font-bold underline underline-offset-4">Gerencie seu time aqui</Link></>}
             </p>
+            )}
           </div>
           <div className="hidden sm:block"><HeroCards /></div>
         </div>
@@ -119,6 +128,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
             </li>
           ))}
         </ol>
+        <Link href="/como-funciona" className="btn btn-ghost mt-6" data-testid="home-tour">👀 Ver a demonstração passo a passo</Link>
       </section>
 
       <section className="bg-gradient-to-br from-violet via-pink to-hot py-16 text-white">

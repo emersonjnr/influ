@@ -55,8 +55,8 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           <div className="mt-1 flex flex-wrap justify-end gap-1">
             {d.recurring && <span className="badge bg-violet-soft text-violet">🔁 Mensal · ciclo {d.cycle}</span>}
             {d.scriptRequired && <span className="badge bg-brand-soft text-brand-deep">📝 Roteiro aprovado antes</span>}
-            {d.collabId && <a href={`/collabs/${d.collabId}`} className="badge bg-pink-soft text-pink">👥 Collab em grupo</a>}
-            {d.distributedId && <a href={`/distribuidas/${d.distributedId}`} className="badge bg-brand-soft text-brand-deep">🧩 Campanha distribuída</a>}
+            {d.collabId && <a href={`/collabs/${d.collabId}`} className="badge bg-pink-soft text-pink">🎉 Evento em grupo</a>}
+            {d.distributedId && <a href={`/distribuidas/${d.distributedId}`} className="badge bg-brand-soft text-brand-deep">📣 Vaga paga (em escala)</a>}
           </div>
           <StatusPill status={d.status} />
         </div>

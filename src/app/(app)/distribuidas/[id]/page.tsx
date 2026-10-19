@@ -35,7 +35,7 @@ export default async function Distribuida({ params, searchParams }: { params: Pr
         <article className="panel overflow-hidden p-5 sm:p-7">
           {dc.imageUrl && <img src={dc.imageUrl} alt="" className="-mx-5 -mt-5 mb-5 aspect-[16/7] w-[calc(100%+2.5rem)] max-w-none object-cover sm:-mx-7 sm:-mt-7 sm:w-[calc(100%+3.5rem)]" />}
           <Link href={`/marcas/${dc.brandId}`} className="flex items-center gap-3 hover:text-plum"><Avatar name={company} src={brand.avatarUrl} size={42} /><b>{company}</b></Link>
-          <p className="mt-4 text-xs font-bold uppercase tracking-wide text-brand-deep">🧩 Campanha distribuída · {dc.slots} criadores</p>
+          <p className="mt-4 text-xs font-bold uppercase tracking-wide text-brand-deep">📣 Divulgação em escala · {dc.slots} criadores</p>
           <h1 className="text-[1.9rem] font-bold leading-tight">{dc.title}</h1>
           {dc.summary && <p className="mt-1 text-lg font-semibold text-ink-soft">{dc.summary}</p>}
           <p className="mt-4 whitespace-pre-line text-ink-soft">{dc.description}</p>
@@ -76,7 +76,7 @@ export default async function Distribuida({ params, searchParams }: { params: Pr
   return (
     <div className="flex flex-col gap-6">
       {stats.producing + stats.delivered > 0 && <AutoRefresh seconds={20} />}
-      <PageTitle title={dc.title} sub={`Campanha distribuída · ${brl(dc.amountPerSlot)} por criador · níveis ${tierLabels(dc.targetTiers)} · ${dc.approval === "AUTO" ? "entrada automática" : "você escolhe os criadores"}`}
+      <PageTitle title={dc.title} sub={`Divulgação em escala · ${brl(dc.amountPerSlot)} por criador · níveis ${tierLabels(dc.targetTiers)} · ${dc.approval === "AUTO" ? "entrada automática" : "você escolhe os criadores"}`}
         action={<span className={`rounded-full px-3 py-1 text-sm font-bold ${dc.open ? "bg-jade-soft text-jade" : "bg-bg text-mute"}`}>{dc.open ? "Aberta" : `Encerrada em ${dateBR(dc.closedAt)}`}</span>} />
       {sp.nova && <p className="rounded-xl bg-jade-soft p-3 text-sm text-jade">Campanha publicada e verba de {brl(dc.funded)} reservada. Os criadores dos níveis escolhidos já estão vendo a oferta.</p>}
 

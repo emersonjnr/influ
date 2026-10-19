@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { waitlistOpen } from "@/lib/waitlist";
 import { SignupForm } from "./signup-form";
 import { HeroBackdrop } from "@/components/hero";
 import { findReferrer, REFERRAL_WELCOME } from "@/lib/referral";
@@ -7,6 +9,8 @@ export const metadata = { title: "Criar conta" };
 
 export default async function Cadastro({ searchParams }: { searchParams: Promise<{ tipo?: string; ref?: string }> }) {
   const { tipo, ref } = await searchParams;
+  // pré-lançamento: cadastro direto fechado, todo mundo vai para a lista de espera
+  if (waitlistOpen()) redirect(`/lista-de-espera?tipo=${tipo === "BRAND" ? "marca" : "criador"}`);
   const referrer = ref ? await findReferrer(ref) : null;
   return (
     <div>

@@ -348,6 +348,24 @@ Nada para configurar: tudo funciona com o que já está na Vercel.
 - **Patrocinados:** usam o mesmo destaque pago que já existe. Quem compra destaque aparece no topo e em cards "Patrocinado" (no máx. 1 a cada 6 e 2 por página).
 - **Hype:** 3 por semana por conta. Se notar abuso (contas falsas trocando hype), apague as linhas na tabela `hypes` e advirta a conta pela moderação.
 
+## 8.10 Lista de espera e dia do lançamento
+
+**Importante:** a lista de espera de verdade deve rodar num **banco limpo** (um projeto novo no Neon + um projeto novo na Vercel, ou o mesmo projeto sem rodar o seed da demo). Nesse ambiente: **sem** `DEMO_MODE`, `SEED_TOKEN` novo e o **Resend funcionando** (sem e-mail ninguém confirma nem recebe o link de senha).
+
+Antes (pré-lançamento), na Vercel → Environment Variables:
+- `WAITLIST_MODE` = `1`
+- `LAUNCH_DATE` = a data, ex.: `2026-11-02`
+- `MIN_FOLLOWERS` = `1000` (ou o que decidir)
+Depois: Redeploy. A home passa a levar para `/lista-de-espera` e o cadastro direto fica fechado. Crie sua conta de admin pelo seed de produção ou direto no banco.
+
+Durante: em **Admin → Lista de espera**, confira as redes (clique no @), aprove os recomendados e faça anotações.
+
+No dia:
+1. Baixe o CSV (backup).
+2. **Ativar contas** (digite ATIVAR). Cada aprovado recebe o e-mail para criar a senha.
+3. Mude `WAITLIST_MODE` para `0` e faça Redeploy: o cadastro normal abre.
+4. Alguns dias depois, **Encerrar a lista** (digite APAGAR LISTA).
+
 ## 9. Seu dia a dia depois disso
 
 | Quero... | Faço... |

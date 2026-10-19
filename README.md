@@ -292,7 +292,18 @@ Sete dias depois da entrega, o influenciador recebe um pedido no sino, por e-mai
 
 A marca marca **"🔁 Parceria mensal"**, e o contrato ganha a cláusula 8-A, de renovação automática. Quando um ciclo é concluído, o próximo já é criado assinado (ciclo 2, 3…), e a marca só precisa fazer o novo depósito. Qualquer parte pode clicar em **"Encerrar renovação"**: o ciclo atual termina normalmente e não há próximo.
 
-## 5.10 Collab em grupo
+## 5.10 Campanhas com várias vagas (tela "Vagas")
+
+Tudo que tem mais de um criador fica em **Vagas** (`/vagas`), com dois tipos bem separados:
+
+| | 🎉 Evento ou ação em grupo (`/collabs`) | 📣 Divulgação em escala (`/distribuidas`) |
+|---|---|---|
+| Para quê | Algo que acontece **junto**: inauguração, evento, viagem | A **mesma** divulgação feita por muitos criadores, cada um no seu perfil |
+| Como entra | Criador se candidata, marca escolhe | Criador entra direto (vaga já paga) ou a marca escolhe |
+| Pagamento | Uma parceria por pessoa | Verba única reservada antes; sobra volta para a marca |
+| Plano | Grátis | Pro |
+
+### Evento em grupo
 
 - A marca cria em **Início → Collab em grupo** (ou em `/collabs/nova`): nome da ação, entregas, **número de vagas**, valor por vaga e data.
 - Os criadores do nível certo veem a collab no Início e no Feed e se candidatam. Cada candidatura vira **uma parceria normal**, com contrato, depósito, entrega e pagamento individuais, e conta como 1 candidatura do dia.
@@ -461,6 +472,17 @@ Decidir com o contador.
 - Cada criador que entra assina o mesmo termo e a **vaga já começa paga** (parceria em "Pago · em produção"). Daí segue o fluxo normal de entrega e liberação.
 - Painel único (`/distribuidas/[id]`): vagas, entregas para aprovar **em lote**, verba livre, alcance, custo por mil views; candidatos aprovados/recusados em lote; vaga com prazo vencido é cancelada e devolvida; **encerrar** devolve o que sobrou.
 - Criadores veem as vagas em **Início → 🧩 Vagas pagas para o seu nível** e em `/distribuidas`. Menores de idade ficam de fora nesta versão.
+
+## 5.31 Lista de espera (pré-lançamento)
+
+- Página pública **`/lista-de-espera`** (criador ou marca). Parte obrigatória curta + parte "quanto mais completo, melhor" (redes com @ e seguidores, nichos, preço, permuta, verba, ideia de campanha...). Marcas também informam suas redes (opcional). Menores informam o responsável.
+- Confirmação por e-mail → **`/lista-de-espera/confirmar`** mostra a posição na fila, a contagem regressiva e o **link de indicação**: cada indicado que confirma faz a pessoa subir 10 posições; se um indicado virar conta, quem indicou ganha **7 dias de destaque grátis** na ativação.
+- **Mínimo de seguidores** para criadores (`MIN_FOLLOWERS`, padrão 1.000 somando as redes). Quem está abaixo fica guardado com aviso honesto, mas não é ativado. A mesma regra vale no cadastro normal.
+- **Admin → Lista de espera** (`/admin/lista`): números, cidades e nichos, filtros, links clicáveis para conferir as redes, ⭐ recomendados (e-mail confirmado + mínimo + 60% do perfil), aprovação em lote, anotações e **CSV**.
+- **🚀 Ativar contas**: cria a conta de cada aprovado com perfil e redes já preenchidos e manda "Sua conta está pronta, crie sua senha" (link de 7 dias). Os Termos aceitos no pré-cadastro já valem. Ninguém recebe senha por e-mail.
+- **🗑 Encerrar a lista**: depois do lançamento, apaga todos os pré-cadastros (as contas ativadas continuam).
+- **`/como-funciona`**: demonstração pública passo a passo (criador e marca) com telas de exemplo, sem precisar de conta.
+- Variáveis: `WAITLIST_MODE=1` (home leva para a lista e o cadastro fecha), `LAUNCH_DATE=AAAA-MM-DD`, `MIN_FOLLOWERS`.
 
 ## 6. Roteiro de demo para investidor (5 minutos)
 

@@ -822,3 +822,52 @@ export const distributedApplications = pgTable("distributed_applications", {
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("distributed_app_pair_idx").on(t.distributedId, t.influencerId)]);
 export type DistributedCampaign = typeof distributedCampaigns.$inferSelect;
+
+// LISTA DE ESPERA (pré-lançamento): pré-cadastro de criadores e marcas.
+// No dia do lançamento, o admin aprova e clica em "Ativar contas": cada aprovado vira
+// uma conta de verdade (perfil já preenchido) e recebe um e-mail para definir a senha.
+export const waitlist = pgTable("waitlist", {
+  id: id(),
+  kind: text("kind").notNull(),                       // INFLUENCER | BRAND
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  phone: text("phone"),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+  // criador
+  birthDate: text("birth_date"),
+  guardian: jsonb("guardian").$type<{ name: string; email: string; taxId: string; relation: string } | null>(),
+  handle: text("handle"),
+  socials: jsonb("socials").$type<{ platform: string; handle: string; followers: number }[]>().default([]).notNull(),
+  followers: integer("followers").default(0).notNull(),  // soma declarada
+  niches: text("niches").array().default([]).notNull(),
+  contentTypes: text("content_types").array().default([]).notNull(),
+  priceFrom: integer("price_from"),                       // centavos
+  acceptsBarter: boolean("accepts_barter").default(false).notNull(),
+  inPerson: boolean("in_person").default(false).notNull(),
+  bio: text("bio"),
+  // marca
+  companyName: text("company_name"),
+  segment: text("segment"),
+  monthlyBudget: integer("monthly_budget"),               // centavos
+  website: text("website"),
+  lookingFor: text("looking_for"),
+  campaignIdea: text("campaign_idea"),
+  // consentimento (LGPD) e confirmação de e-mail
+  consentAt: timestamp("consent_at", { withTimezone: true }).notNull(),
+  consentMeta: text("consent_meta"),
+  whatsappOptIn: boolean("whatsapp_opt_in").default(false).notNull(),
+  confirmTokenHash: text("confirm_token_hash"),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  // indicação ("indique e suba na fila")
+  refCode: text("ref_code").notNull().unique(),
+  referredBy: text("referred_by"),                        // refCode de quem indicou
+  // curadoria e ativação
+  status: text("status").default("PENDENTE").notNull(),  // PENDENTE | APROVADO | RECUSADO | ATIVADO
+  adminNote: text("admin_note"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  userId: text("user_id"),                                // conta criada na ativação
+  activatedAt: timestamp("activated_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("waitlist_status_idx").on(t.kind, t.status), index("waitlist_ref_idx").on(t.referredBy)]);
+export type WaitlistEntry = typeof waitlist.$inferSelect;

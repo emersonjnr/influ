@@ -27,7 +27,7 @@ export default async function CollabPage({ params }: { params: Promise<{ id: str
     <div className="flex flex-col gap-6">
       <section className="hero rounded-[28px] p-6 sm:p-8">
         <div className="hero-blob hero-blob-2" aria-hidden /><div className="hero-blob hero-blob-4" aria-hidden />
-        <span className="badge bg-white/25 text-white">👥 Collab em grupo · {PLATFORM_LABEL[c.platform] ?? c.platform}</span>
+        <span className="badge bg-white/25 text-white">🎉 Evento em grupo · {PLATFORM_LABEL[c.platform] ?? c.platform}</span>
         <h1 className="mt-2 text-[2rem] font-extrabold leading-tight sm:text-[2.5rem]">{c.title}</h1>
         <p className="mt-1 flex items-center gap-2 text-white/90"><Avatar name={company} src={c.brand.avatarUrl} size={26} /> {company}{c.city ? ` · ${c.city}/${c.state}` : ""}{c.eventDate ? ` · dia ${dateBR(c.eventDate)}` : ""}</p>
         <div className="mt-4 flex flex-wrap items-center gap-4">

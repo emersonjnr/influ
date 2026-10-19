@@ -9,7 +9,7 @@ export function DistCard({ c }: { c: D }) {
     <Link href={`/distribuidas/${c.id}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white hover:border-brand" data-testid="dist-card">
       <div className="relative h-24 bg-gradient-to-br from-brand to-violet">
         {c.imageUrl && <img src={c.imageUrl} alt="" className="absolute inset-0 size-full object-cover opacity-80" loading="lazy" />}
-        <span className="absolute left-2 top-2 rounded-md bg-white px-1.5 py-0.5 text-[.65rem] font-extrabold uppercase text-brand-deep">🧩 {c.left} vaga{c.left === 1 ? "" : "s"}</span>
+        <span className="absolute left-2 top-2 rounded-md bg-white px-1.5 py-0.5 text-[.65rem] font-extrabold uppercase text-brand-deep">📣 Vaga paga · {c.left} restante{c.left === 1 ? "" : "s"}</span>
       </div>
       <div className="flex flex-1 flex-col p-3">
         <span className="flex items-center gap-2 text-xs text-mute"><Avatar name={c.company} src={c.brandAvatar} size={22} /><span className="truncate">{c.company}</span></span>

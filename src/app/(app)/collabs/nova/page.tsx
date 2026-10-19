@@ -10,7 +10,8 @@ export default async function NovaCollab() {
   await requireUser("BRAND");
   return (
     <div className="mx-auto max-w-2xl">
-      <PageTitle title="Collab em grupo" sub="Vários criadores divulgando juntos — uma inauguração, um lançamento, um evento. Cada um tem o próprio contrato e pagamento; o grupo combina tudo num chat só." />
+      <PageTitle title="🎉 Novo evento em grupo" sub="Para ações com data marcada: uma inauguração, uma degustação, um lançamento presencial. Até 20 criadores, cada um com o próprio contrato e pagamento; o grupo combina tudo num chat só." />
+      <p className="mb-4 text-sm text-mute">Quer muitos criadores divulgando cada um no seu perfil, sem data marcada? Use a <a href="/vagas" className="font-semibold text-brand-deep underline">divulgação em escala</a>.</p>
       <ActionForm action={collabCreateAction} className="panel flex flex-col gap-4 p-5 sm:p-7">
         <label className="field"><span>Nome da ação</span><input name="title" required className="input" placeholder="Inauguração da loja do centro" /></label>
         <label className="field"><span>Sobre a ação</span><textarea name="description" className="input" placeholder="O que vai acontecer, o clima, o que você espera do grupo." /></label>

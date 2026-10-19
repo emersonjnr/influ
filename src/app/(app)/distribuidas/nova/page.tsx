@@ -6,7 +6,7 @@ import { termsPreview } from "@/lib/distributed";
 import { PageTitle } from "@/components/ui";
 import { DistributedForm } from "./form";
 
-export const metadata = { title: "Nova campanha distribuída" };
+export const metadata = { title: "Nova divulgação em escala" };
 
 export default async function NovaDistribuida() {
   const me = await requireUser("BRAND");
@@ -14,7 +14,7 @@ export default async function NovaDistribuida() {
   const allowed = planLimits(me).distributed;
   return (
     <div className="mx-auto max-w-3xl">
-      <PageTitle title="Nova campanha distribuída" sub="Uma verba dividida entre muitos micro e pequenos criadores. Você define o valor por criador e quantas vagas; a Influ cuida dos contratos, dos pagamentos e das entregas." />
+      <PageTitle title="📣 Nova divulgação em escala" sub="Uma verba dividida entre muitos micro e pequenos criadores, cada um divulgando no próprio perfil. Você define o valor por criador e quantas vagas; a Influ cuida dos contratos, dos pagamentos e das entregas." />
       {!allowed ? (
         <div className="panel p-6 text-center" data-testid="dist-pro-gate">
           <p className="text-3xl" aria-hidden>🧩</p>
