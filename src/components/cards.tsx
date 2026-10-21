@@ -2,7 +2,7 @@
 // e nas telas do Figma (Top influ, Top marcas).
 import Link from "next/link";
 import type { Tier } from "@/db/schema";
-import { brl, compact, formatDuration, formatHours, PLATFORM_LABEL } from "@/lib/constants";
+import { audience, brl, compact, formatDuration, formatHours, PLATFORM_LABEL } from "@/lib/constants";
 import { Avatar, Medal, BoostTag } from "./ui";
 
 // ---------- ícones simplificados das redes ----------
@@ -22,6 +22,10 @@ export function PlatformIcon({ p, size = 22 }: { p: string; size?: number }) {
       return <svg {...common}><rect x="2" y="2" width="20" height="20" rx="6" fill="#111" /><path d="m7.5 7 9 10M16.5 7l-9 10" stroke="#fff" strokeWidth="2" strokeLinecap="round" /></svg>;
     case "TWITCH":
       return <svg {...common}><rect x="2" y="2" width="20" height="20" rx="6" fill="#9146ff" /><path d="M8 7h9v6l-3 3h-3l-2 2v-2H7V8z" fill="#fff" /><path d="M11 10v3M14 10v3" stroke="#9146ff" strokeWidth="1.5" /></svg>;
+    case "DISCORD":
+      return <svg {...common}><rect x="2" y="2" width="20" height="20" rx="6" fill="#5865f2" /><path d="M7.5 8.5c3-1.4 6-1.4 9 0 .9 2.4 1.2 4.6 1 6.8-1.2.9-2.4 1.4-3.6 1.7l-.7-1.2c-1.8.4-2.6.4-4.4 0l-.7 1.2c-1.2-.3-2.4-.8-3.6-1.7-.2-2.2.1-4.4 1-6.8z" fill="#fff" /><circle cx="10" cy="12.6" r="1.1" fill="#5865f2" /><circle cx="14" cy="12.6" r="1.1" fill="#5865f2" /></svg>;
+    case "TELEGRAM":
+      return <svg {...common}><circle cx="12" cy="12" r="10.5" fill="#26a5e4" /><path d="m6.5 11.6 10.2-4c.5-.2.9.1.8.7l-1.7 8.2c-.1.6-.5.7-1 .4l-2.7-2-1.3 1.3c-.2.2-.3.3-.6.3l.2-2.8 5.1-4.6c.2-.2 0-.3-.3-.1l-6.3 4-2.7-.9c-.6-.2-.6-.6.1-.9z" fill="#fff" /></svg>;
     case "KWAI":
       return <svg {...common}><rect x="2" y="2" width="20" height="20" rx="6" fill="#ff7a00" /><path d="M8 9h6v6H8z" fill="#fff" /><path d="m14 11 3-2v6l-3-2" fill="#fff" /></svg>;
     default: {
@@ -108,11 +112,8 @@ export function InfluencerTile({ p }: { p: InfluencerTileData }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[0_2px_10px_rgba(16,39,43,.05)]">
       <Link href={`/influenciadores/${p.userId}${p.boostId ? `?d=${p.boostId}` : ""}`} className="relative block">
-        {p.avatarUrl
-          ? <img src={p.avatarUrl} alt="" className="aspect-square w-full object-cover" loading="lazy" />
-          : p.coverUrl
-            ? <div className="relative"><img src={p.coverUrl} alt="" className="aspect-square w-full object-cover" /><span className="absolute inset-0 grid place-items-center"><Avatar name={p.name} size={84} /></span></div>
-            : <GenAvatarCover name={p.name} />}
+        {/* padrão único: capa (ou degradê) no fundo + foto ou iniciais no círculo do meio */}
+        <AvatarCover name={p.name} seed={p.userId} src={p.avatarUrl} cover={p.coverUrl} />
         {p.boostId && <span className="absolute left-2 top-2"><BoostTag /></span>}
       </Link>
       <div className="flex flex-1 flex-col p-3">
@@ -122,7 +123,7 @@ export function InfluencerTile({ p }: { p: InfluencerTileData }) {
         <ul className="mt-2 flex flex-col gap-1">
           {p.networks.slice(0, 3).map((n) => (
             <li key={n.platform} className="flex items-center gap-1.5 rounded-md bg-bg px-1.5 py-0.5 text-[.72rem] text-ink-soft">
-              <PlatformIcon p={n.platform} size={14} />{compact(n.followers)} seguidores
+              <PlatformIcon p={n.platform} size={14} />{audience(n.platform, n.followers)}
             </li>
           ))}
         </ul>
@@ -133,11 +134,12 @@ export function InfluencerTile({ p }: { p: InfluencerTileData }) {
   );
 }
 
-function GenAvatarCover({ name }: { name: string }) {
-  const [a, b] = PALETTES[[...name].reduce((s, c) => s + c.charCodeAt(0), 0) % PALETTES.length];
+export function AvatarCover({ name, seed, src, cover, size = 92 }: { name: string; seed?: string; src?: string | null; cover?: string | null; size?: number }) {
+  const [a, b] = PALETTES[[...(seed ?? name)].reduce((s, c) => s + c.charCodeAt(0), 0) % PALETTES.length];
   return (
-    <div className="grid aspect-square w-full place-items-center" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
-      <span className="rounded-full ring-4 ring-white/70"><Avatar name={name} size={92} /></span>
+    <div className="relative grid aspect-square w-full place-items-center overflow-hidden" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
+      {cover && <img src={cover} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />}
+      <span className="relative rounded-full bg-white/80 p-1 shadow-lg ring-4 ring-white/60"><Avatar name={name} size={size} src={src} /></span>
     </div>
   );
 }

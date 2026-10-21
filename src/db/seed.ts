@@ -19,7 +19,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     const r = await db.execute(sql`select count(*)::int as n from users`);
     if ((r.rows[0] as { n: number }).n > 0) return { skipped: true, message: "Banco já tem dados, seed ignorado." };
   }
-  await db.execute(sql`TRUNCATE waitlist, distributed_applications, distributed_campaigns, brand_products, hypes, peer_messages, peer_threads, rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
+  await db.execute(sql`TRUNCATE waitlist, challenge_entries, challenges, affiliate_programs, distributed_applications, distributed_campaigns, brand_products, hypes, peer_messages, peer_threads, rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
 
   const pass = await bcrypt.hash("influ123", 10);
   const days = (n: number) => new Date(Date.now() + n * 86400_000);
@@ -523,6 +523,8 @@ export async function seedPlansAndCommunity() {
 
   // campanhas distribuídas: uma marca Diamante (automática, já com criadores) e o Studio Vitta (escolhe os candidatos)
   await seedDistributed();
+  // 🌱 Sementes, 🏆 desafios abertos e 🔗 afiliados
+  await seedGrowth();
 
   // resumo ("Sobre") nas campanhas: a primeira frase da descrição
   await db.execute(sql`update campaigns set summary = left(split_part(description, '. ', 1), 180) where summary is null and description <> ''`);
@@ -543,6 +545,46 @@ export async function seedPlansAndCommunity() {
   await db.execute(sql`insert into peer_threads (id, from_user_id, to_user_id, topic, status, created_at)
     select gen_random_uuid()::text, (select id from users where email like '%@demo.influ.app' and role = 'INFLUENCER' and birth_date is null order by email limit 1 offset 1),
       (select id from users where email = 'influencer@influ.app'), 'Collab de desafio de 7 dias de treino em casa: eu no TikTok, você no Instagram, marcando uma à outra.', 'PENDENTE', now() - interval '3 hours'`);
+}
+
+async function seedGrowth() {
+  const { db, users, influencerProfiles, socialAccounts } = await import("./index");
+  const pass = await bcrypt.hash("influ123", 10);
+  // uma conta Semente para testar: 1.900 no Instagram + 900 no TikTok (não chega a 3.000 em nenhuma)
+  const [u] = await db.insert(users).values({ email: "semente@influ.app", passwordHash: pass, name: "Bia Rocha", role: "INFLUENCER", city: "Santos", state: "SP",
+    termsVersion: (await import("../lib/legal")).TERMS_VERSION, termsAcceptedAt: new Date(), createdAt: new Date(Date.now() - 20 * 86400_000) }).returning();
+  await db.insert(influencerProfiles).values({ userId: u.id, handle: "@biarocha", bio: "Começando a criar conteúdo de lifestyle e gastronomia em Santos.", niches: ["lifestyle", "gastronomia"],
+    platforms: ["INSTAGRAM", "TIKTOK"], contentTypes: ["Reels", "Stories"], followers: 2800, engagementRate: 6.2, priceFrom: 5000, tier: "BRONZE", seed: true,
+    socialLinks: { INSTAGRAM: "https://instagram.com/biarocha", TIKTOK: "https://tiktok.com/@biarocha" } });
+  await db.insert(socialAccounts).values([
+    { userId: u.id, platform: "INSTAGRAM", handle: "@biarocha", url: "https://instagram.com/biarocha", followers: 1900 },
+    { userId: u.id, platform: "TIKTOK", handle: "@biarocha", url: "https://tiktok.com/@biarocha", followers: 900 },
+  ]);
+  // quem não tem 3.000 numa rede principal vira Semente (mesma regra do app)
+  await db.execute(sql`update influencer_profiles ip set seed = not exists (select 1 from social_accounts s where s.user_id = ip.user_id
+    and s.platform in ('INSTAGRAM','TIKTOK','YOUTUBE','TWITCH','KWAI','KICK') and s.followers >= 3000)`);
+
+  // desafios abertos: Padaria do Seu Zé e Studio Vitta
+  await db.execute(sql`insert into challenges (id, brand_id, title, description, rules, prize, platforms, ends_at, created_at)
+    select 'desafio-cafe', u.id, 'Mostre seu café da manhã com o pão da Padaria do Seu Zé', 'Queremos ver como Joinville toma café!',
+      E'- 1 story ou Reels com o pão ou o café colonial\n- Marcar @padariadoseuze e usar #CafeDoSeuZe', 'Café colonial para 2 + repost no nosso perfil',
+      array['INSTAGRAM','TIKTOK'], now() + interval '12 days', now() - interval '2 days' from users u where u.email = 'marca@influ.app'
+    union all select 'desafio-vitta', u.id, 'Desafio 5 minutos de alongamento', 'Mostre uma pausa de alongamento no meio do dia.',
+      E'- 1 Reels de até 30 s alongando\n- Marcar @studiovitta', '1 mês de aulas grátis para o destaque', array['INSTAGRAM'], now() + interval '20 days', now() - interval '1 day'
+      from users u where u.email = 'studiovittapilates@demo.influ.app'`);
+  await db.execute(sql`insert into challenge_entries (id, challenge_id, user_id, url, note, status, created_at)
+    select gen_random_uuid()::text, 'desafio-cafe', u.id, 'https://www.instagram.com/p/demo-' || left(u.id, 6), null, case when u.email = 'semente@influ.app' then 'DESTAQUE' else 'ENVIADO' end, now() - interval '1 day'
+    from users u where u.email in ('semente@influ.app') or u.id in (select p.user_id from influencer_profiles p join users x on x.id = p.user_id where p.seed and x.email like '%@gen.influ.app' and x.birth_date is null order by x.email limit 2)`);
+
+  // programa de afiliados da Padaria (cupom com 8% de comissão) e a Bia já divulgando
+  await db.execute(sql`insert into affiliate_programs (id, brand_id, benefit, commission_percent, description)
+    select 'afiliados-padaria', u.id, '10% de desconto', 8, 'Vale na loja e no delivery. Não vale com outras promoções.' from users u where u.email = 'marca@influ.app'
+    union all select 'afiliados-vitta', u.id, '1ª aula grátis + 15% no plano', 12, null from users u where u.email = 'studiovittapilates@demo.influ.app'`);
+  await db.execute(sql`insert into coupons (id, brand_id, influencer_id, affiliate_program_id, code, benefit)
+    select 'cupom-bia', b.id, s.id, 'afiliados-padaria', 'BIA10', '10% de desconto' from users b, users s where b.email = 'marca@influ.app' and s.email = 'semente@influ.app'`);
+  await db.execute(sql`insert into coupon_uses (id, coupon_id, amount, source, note, commission, created_at) values
+    (gen_random_uuid()::text, 'cupom-bia', 4800, 'MANUAL', 'Balcão', 384, now() - interval '3 days'),
+    (gen_random_uuid()::text, 'cupom-bia', 12500, 'MANUAL', 'Delivery', 1000, now() - interval '1 day')`);
 }
 
 async function seedDistributed() {
@@ -583,13 +625,13 @@ async function seedDistributed() {
     select 'dist-demo-vitta', u.id, 'Desafio 7 dias de pilates em casa', 'Criadoras mostrando a rotina de 7 dias com exercícios do Studio Vitta.',
       'Vamos enviar uma série de 7 exercícios curtos. A ideia é mostrar a evolução na semana, de forma leve e real.',
       E'- 3 stories ao longo da semana\n- 1 Reels no 7º dia com o antes e depois\n- Usar #publi e marcar o Studio',
-      array['INSTAGRAM'], array['fitness','saúde'], 8000, 15, array['BRONZE','PRATA'], 'MANUAL', 14, 120000, ${terms}, md5(${terms}), now() - interval '1 day', 'demonstração', now() - interval '1 day'
+      array['INSTAGRAM'], array['fitness','saúde'], 8000, 15, array['BRONZE'], 'MANUAL', 14, 120000, ${terms}, md5(${terms}), now() - interval '1 day', 'demonstração', now() - interval '1 day'
     from users u where u.email = 'studiovittapilates@demo.influ.app'`);
   await db.execute(sql`insert into transactions (id, user_id, type, amount, description, created_at)
     select gen_random_uuid()::text, brand_id, 'RETENCAO', -funded, 'Verba reservada: campanha distribuída "' || title || '" (' || slots || ' vagas)', created_at from distributed_campaigns where id = 'dist-demo-vitta'`);
   await db.execute(sql`insert into distributed_applications (id, distributed_id, influencer_id, message, created_at)
     select gen_random_uuid()::text, 'dist-demo-vitta', u.id, 'Faço conteúdo de treino em casa e meu público é 80% feminino!', now() - interval '5 hours'
-    from users u join influencer_profiles p on p.user_id = u.id where p.niches && array['fitness'] and p.tier in ('BRONZE','PRATA') and u.birth_date is null and u.email like '%@gen.influ.app' order by u.email limit 3`);
+    from users u join influencer_profiles p on p.user_id = u.id where p.niches && array['fitness'] and p.tier = 'BRONZE' and u.birth_date is null and u.email like '%@gen.influ.app' order by u.email limit 3`);
 
   // lista de espera de demonstração (para ver a curadoria em Admin → Lista de espera)
   type W = [string, string, string, string, string, [string, string, number][], string[], number | null, string | null, string | null, boolean, string | null, number];

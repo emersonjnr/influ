@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { adminList, stats, socialUrl, launchDate, waitlistOpen } from "@/lib/waitlist";
-import { MIN_FOLLOWERS, PLATFORM_LABEL, brl, compact, dateBR } from "@/lib/constants";
+import { audience, MIN_MAIN_TEXT, PLATFORM_LABEL, brl, compact, dateBR } from "@/lib/constants";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { PageTitle } from "@/components/ui";
 import { waitlistActivateAction, waitlistNoteAction, waitlistPurgeAction, waitlistReviewAction } from "@/app/actions";
@@ -21,7 +21,7 @@ export default async function AdminLista({ searchParams }: { searchParams: Promi
 
   return (
     <div className="flex flex-col gap-5">
-      <PageTitle title="Lista de espera" sub={`Pré-cadastros do lançamento. Criadores precisam de ${MIN_FOLLOWERS.toLocaleString("pt-BR")} seguidores (somando as redes); quem está abaixo fica guardado, mas não é ativado.`}
+      <PageTitle title="Lista de espera" sub={`Pré-cadastros do lançamento. Para fechar parcerias, o criador precisa de ${MIN_MAIN_TEXT()}. Quem está abaixo é ativado como 🌱 Semente.`}
         action={<a href="/api/admin/lista" className="btn btn-ghost" data-testid="csv">⬇ Baixar CSV</a>} />
 
       <p className={`rounded-xl p-3 text-sm ${waitlistOpen() ? "bg-jade-soft text-jade" : "bg-bg text-ink-soft"}`}>
@@ -31,7 +31,7 @@ export default async function AdminLista({ searchParams }: { searchParams: Promi
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="wl-kpis">
         {[["Pré-cadastros", st.total], ["E-mail confirmado", st.confirmed], ["Criadores", st.creators], ["Marcas", st.brands],
-          ["Abaixo do mínimo", st.below], ["Aprovados", st.approved], ["Contas ativadas", st.activated], ["Vieram por indicação", st.referred]].map(([l, v]) => (
+          ["🌱 Sementes", st.below], ["Aprovados", st.approved], ["Contas ativadas", st.activated], ["Vieram por indicação", st.referred]].map(([l, v]) => (
           <div key={l} className="panel min-w-0 p-3"><p className="truncate text-xs font-semibold text-mute">{l}</p><p className="display text-2xl font-extrabold">{v}</p></div>
         ))}
       </section>
@@ -47,7 +47,7 @@ export default async function AdminLista({ searchParams }: { searchParams: Promi
         <input name="q" defaultValue={sp.q} placeholder="Buscar nome, e-mail, cidade, @…" className="input col-span-2 sm:col-span-1" />
         <select name="tipo" defaultValue={sp.tipo ?? ""} className="input"><option value="">Todos</option><option value="INFLUENCER">Criadores</option><option value="BRAND">Marcas</option></select>
         <select name="status" defaultValue={sp.status ?? ""} className="input"><option value="">Qualquer status</option>{Object.keys(STATUS).map((s) => <option key={s}>{s}</option>)}</select>
-        <select name="so" defaultValue={sp.so ?? ""} className="input col-span-2 sm:col-span-1"><option value="">Sem filtro extra</option><option value="recomendados">⭐ Recomendados</option><option value="confirmados">E-mail confirmado</option><option value="nao-confirmados">Não confirmados</option><option value="abaixo">Abaixo do mínimo</option></select>
+        <select name="so" defaultValue={sp.so ?? ""} className="input col-span-2 sm:col-span-1"><option value="">Sem filtro extra</option><option value="recomendados">⭐ Recomendados</option><option value="confirmados">E-mail confirmado</option><option value="nao-confirmados">Não confirmados</option><option value="abaixo">🌱 Sementes</option></select>
         <button className="btn col-span-2 sm:col-span-1">Filtrar</button>
       </form>
 
@@ -62,7 +62,7 @@ export default async function AdminLista({ searchParams }: { searchParams: Promi
         </ActionForm>
         <ActionForm action={waitlistReviewAction} hidden={{ what: "recommended" }}>
           <SubmitButton className="btn btn-ghost btn-sm" pending="Aprovando…">⭐ Aprovar todos os recomendados</SubmitButton>
-          <p className="mt-1 text-xs text-mute">Recomendado = e-mail confirmado + mínimo de seguidores atingido + perfil pelo menos 60% preenchido.</p>
+          <p className="mt-1 text-xs text-mute">Recomendado = e-mail confirmado + 3.000 numa rede principal + perfil pelo menos 60% preenchido. Sementes também podem ser aprovados: entram como 🌱.</p>
         </ActionForm>
       </div>
 
@@ -78,14 +78,14 @@ export default async function AdminLista({ searchParams }: { searchParams: Promi
                   <span className="rounded-full bg-bg px-2 py-0.5 text-xs font-semibold ring-1 ring-line">{r.kind === "BRAND" ? "🏢 Marca" : "🎥 Criador"}</span>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS[r.status]}`}>{r.status}</span>
                   {r.rec && <span className="rounded-full bg-ouro-soft px-2 py-0.5 text-xs font-bold text-ouro">⭐ recomendado</span>}
-                  {r.below && <span className="rounded-full bg-alert-soft px-2 py-0.5 text-xs font-bold text-alert">abaixo de {compact(MIN_FOLLOWERS)}</span>}
+                  {r.below && <span className="rounded-full bg-jade-soft px-2 py-0.5 text-xs font-bold text-jade">🌱 semente</span>}
                   {!r.confirmedAt && <span className="rounded-full bg-bg px-2 py-0.5 text-xs text-mute ring-1 ring-line">e-mail não confirmado</span>}
                   {r.guardian && <span className="rounded-full bg-violet-soft px-2 py-0.5 text-xs font-bold text-violet">menor · responsável</span>}
                 </div>
                 <p className="mt-1 break-words text-sm text-ink-soft">{r.kind === "BRAND" && <>{r.name} · </>}{r.email}{r.phone && <> · {r.phone}</>} · {r.city}/{r.state}</p>
                 {r.socials.length > 0 && (
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                    {r.socials.map((s) => <a key={s.platform} href={socialUrl(s.platform, s.handle)} target="_blank" rel="noopener noreferrer" className="text-plum underline">{PLATFORM_LABEL[s.platform]} {s.handle}{s.followers ? ` · ${compact(s.followers)}` : ""}</a>)}
+                    {r.socials.map((s) => <a key={s.platform} href={socialUrl(s.platform, s.handle)} target="_blank" rel="noopener noreferrer" className="text-plum underline">{PLATFORM_LABEL[s.platform]} {s.handle}{s.followers ? ` · ${audience(s.platform, s.followers)}` : ""}</a>)}
                     {r.kind === "INFLUENCER" && <b>Total {compact(r.followers)}</b>}
                   </p>
                 )}
@@ -124,7 +124,7 @@ export default async function AdminLista({ searchParams }: { searchParams: Promi
       <section className="panel flex flex-col gap-3 p-5" data-testid="wl-purge">
         <h2 className="display text-lg font-bold">🗑 Encerrar a lista de espera</h2>
         <p className="text-sm text-ink-soft">Depois do lançamento, apague todos os pré-cadastros. Quem foi ativado continua com a conta normal; o resto é descartado (LGPD: não guardamos dados sem finalidade).
-          <b> Baixe o CSV antes</b> se quiser guardar os contatos de quem ficou abaixo do mínimo para avisar depois.</p>
+          <b> Baixe o CSV antes</b> se quiser guardar os contatos de quem não confirmou o e-mail para avisar depois.</p>
         <ActionForm action={waitlistPurgeAction} className="flex flex-col gap-2 sm:flex-row">
           <input name="confirm" className="input sm:max-w-[14rem]" placeholder="Digite APAGAR LISTA" autoComplete="off" />
           <SubmitButton className="btn btn-ghost" pending="Apagando…">Apagar todos os pré-cadastros</SubmitButton>

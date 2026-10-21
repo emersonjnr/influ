@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Collabs() {
   const me = await requireUser();
-  const open = await listOpenCollabs(me.role === "ADMIN" ? null : userTier(me), 48);
+  const open = await listOpenCollabs(me.role === "ADMIN" ? null : userTier(me), 48, undefined, me.role === "INFLUENCER");
   const mine = me.role === "BRAND" ? await db.select().from(collabs).where(eq(collabs.brandId, me.id)).orderBy(desc(collabs.createdAt)) : [];
   return (
     <div>

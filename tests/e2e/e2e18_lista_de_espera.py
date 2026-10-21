@@ -49,9 +49,9 @@ with sync_playwright() as pw:
 
     # 2) indicado abaixo do mínimo: fica guardado, com aviso honesto
     c2 = page(390); join_creator(c2, f"joao{D}", "João Pequeno", [("TIKTOK", "@joaozinho", 300)], extra=False, ref=ref)
-    c2.wait_for_selector("text=Seu cadastro ficou guardado")
+    c2.wait_for_selector("text=Você entra no lançamento como")
     c2.goto(B + "/lista-de-espera/confirmar?t=" + token(f"joao{D}", "/lista-de-espera/confirmar")); c2.wait_for_selector("[data-testid=below-min]")
-    assert q(f"select referred_by from waitlist where email='joao{D}'") == ref; print("abaixo do mínimo guardado + indicação contada ✓")
+    assert q(f"select referred_by from waitlist where email='joao{D}'") == ref; print("abaixo do mínimo vira Semente + indicação contada ✓")
 
     # 3) marca, indicada pela Marina, com Instagram (só o @)
     b = page(); b.goto(f"{B}/lista-de-espera?ref={ref}&tipo=marca"); b.wait_for_selector("[data-testid=ref-banner]")
@@ -75,13 +75,15 @@ with sync_playwright() as pw:
     s.fill("input[name=name]", "Teste Mínimo"); s.fill("input[name=email]", f"minimo{D}"); s.fill("input[name=password]", "influ12345")
     s.fill("input[name=city]", "Santos"); s.select_option("select[name=state]", "SP"); s.fill("input[name=birthDate]", "1990-01-01")
     s.locator("label.chip:has-text('humor')").click(); s.locator("label.chip:has-text('TikTok')").click(); s.fill("input[name=followers_TIKTOK]", "500")
-    s.check("input[name=terms]"); s.click("button:has-text('Criar conta')"); s.wait_for_selector("text=a partir de 1.000 seguidores"); print("cadastro normal respeita o mínimo ✓")
+    s.wait_for_selector("[data-testid=signup-seed]")
+    s.check("input[name=terms]"); s.click("button:has-text('Criar conta')"); s.wait_for_url("**/painel**"); s.wait_for_selector("[data-testid=seed-progress]")
+    assert q(f"select seed from influencer_profiles p join users u on u.id=p.user_id where u.email='minimo{D}'") == "t"; print("cadastro abaixo de 3.000 numa rede principal entra como Semente ✓")
 
     # 6) admin: curadoria
     a = page(); a.goto(B + "/login"); a.fill("input[name=email]", "admin@influ.app"); a.fill("input[name=password]", "influ123"); a.click("button[type=submit]"); a.wait_for_url("**/admin**")
     a.goto(B + "/admin/lista"); a.wait_for_selector("[data-testid=wl-kpis]")
     assert a.locator("[data-testid=wl-row]").count() == 3
-    a.wait_for_selector(f"[data-email='marina{D}'] >> text=recomendado"); a.wait_for_selector(f"[data-email='joao{D}'] >> text=abaixo de")
+    a.wait_for_selector(f"[data-email='marina{D}'] >> text=recomendado"); a.wait_for_selector(f"[data-email='joao{D}'] >> text=🌱 semente")
     a.wait_for_selector(f"[data-email='marina{D}'] >> text=2 indicação(ões)"); a.screenshot(path=O + "03-admin.png", full_page=True)
     a.click("button:has-text('Aprovar todos os recomendados')"); a.wait_for_selector("text=recomendado(s) aprovado(s)")
     assert q(f"select status from waitlist where email='joao{D}'") == "PENDENTE"
@@ -94,7 +96,7 @@ with sync_playwright() as pw:
     a.goto(B + "/admin/lista"); a.fill("[data-testid=wl-activate] input[name=confirm]", "ATIVAR"); a.click("button:has-text('Ativar')")
     a.wait_for_selector("text=conta(s) criada(s)", timeout=30000); a.screenshot(path=O + "04-ativado.png", full_page=True)
     assert q(f"select count(*) from users where email in ('marina{D}','graodeouro{D}')") == "2"
-    assert q(f"select count(*) from users where email='joao{D}'") == "0"
+    assert q(f"select p.seed from users u join influencer_profiles p on p.user_id=u.id where u.email='joao{D}'") == "t"  # ativado como Semente
     assert q(f"select p.tier||'|'||p.followers||'|'||(select count(*) from social_accounts s where s.user_id=u.id) from users u join influencer_profiles p on p.user_id=u.id where u.email='marina{D}'") == "BRONZE|5000|2"
     assert "instagram.com/graodeouro" in q(f"select social_links::text from brand_profiles b join users u on u.id=b.user_id where u.email='graodeouro{D}'")
     assert q(f"select days||'|'||amount from boosts b join users u on u.id=b.user_id where u.email='marina{D}'") == "7|0"
@@ -107,7 +109,7 @@ with sync_playwright() as pw:
 
     # 9) encerrar a lista: apaga os pré-cadastros, contas continuam
     a.goto(B + "/admin/lista"); a.fill("[data-testid=wl-purge] input[name=confirm]", "APAGAR LISTA"); a.click("button:has-text('Apagar todos')"); a.wait_for_selector("text=Lista encerrada")
-    assert q("select count(*) from waitlist") == "0" and q(f"select count(*) from users where email like '%{D}'") == "2"; print("lista encerrada, contas mantidas ✓")
+    assert q("select count(*) from waitlist") == "0" and q(f"select count(*) from users where email like '%{D}'") == "4"; print("lista encerrada, contas mantidas ✓")
 
     # 10) demonstração pública
     t = page(390); t.goto(B + "/como-funciona"); t.wait_for_selector("[data-testid=tour]")

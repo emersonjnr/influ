@@ -1,6 +1,6 @@
 "use client";
 // Campo de imagem com pré-visualização. Antes de enviar, reduz a foto
-// no próprio navegador (máx. 1600 px, JPEG) — upload rápido e banco leve.
+// no próprio navegador (1600 px nas largas, 1200 px nas demais, JPEG) — upload rápido e banco leve.
 import { useRef, useState } from "react";
 
 export function ImageInput({ name, label, current, shape = "square" }: { name: string; label: string; current?: string | null; shape?: "square" | "round" | "wide" }) {
@@ -14,7 +14,7 @@ export function ImageInput({ name, label, current, shape = "square" }: { name: s
     setBusy(true);
     try {
       const img = await createImageBitmap(file);
-      const max = shape === "wide" ? 1600 : 800;
+      const max = shape === "wide" ? 1600 : 1200; // nitidez em telas de alta densidade
       const scale = Math.min(1, max / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(img.width * scale);

@@ -27,6 +27,7 @@ export async function buyBoost(me: CurrentUser, kind: "PERFIL" | "CAMPANHA", day
     if (c.publishAt && c.publishAt > new Date()) throw new DealError("A campanha está agendada. Destaque depois que ela for publicada.");
     tier = c.tier; label = `Destaque da campanha "${c.title}" (${days} dias)`;
   } else {
+    if (me.influencer?.seed) throw new DealError("O destaque pago abre quando você sair do nível Semente 🌱 (as marcas ainda não veem Sementes na busca).");
     tier = (me.influencer?.tier ?? me.brand?.tier)!;
     if (!tier) throw new DealError("Perfil incompleto.");
     label = `Destaque do perfil (${days} dias)`;

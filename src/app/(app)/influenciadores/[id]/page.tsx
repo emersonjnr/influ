@@ -17,8 +17,10 @@ import { favoriteIds } from "@/lib/search";
 import { getFeed, followersCount, followingIds } from "@/lib/social";
 import { toPostView } from "@/lib/post-view";
 import { influencerProof, influencerCases } from "@/lib/proof";
-import { canInteract, compact, dateBR, formatDuration, formatHours, brl, PLATFORM_LABEL, TIER_INFO } from "@/lib/constants";
+import { audienceWord, canInteract, compact, dateBR, formatDuration, formatHours, brl, PLATFORM_LABEL, TIER_INFO } from "@/lib/constants";
 import { Avatar, Medal, MatchRing, BoostTag } from "@/components/ui";
+import { SeedBadge } from "@/components/seed";
+import { highlights } from "@/lib/challenges";
 import { GenCover, PlatformIcon, Stars } from "@/components/cards";
 import { Portfolio, ReviewsBlock } from "@/components/profile-parts";
 import { FavoriteButton } from "@/components/favorite-button";
@@ -39,6 +41,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
   const u = await db.query.users.findFirst({ where: eq(users.id, id), with: { influencer: { with: { offers: true } } } });
   if (!u?.influencer || ((isBlocked(u) || (awaitingGuardian(u) && me.id !== u.id)) && me.role !== "ADMIN")) notFound();
   const p = u.influencer;
+  const stars = await highlights(u.id);
 
   // métricas: visitas ao perfil e cliques vindos do destaque pago
   if (me.id !== u.id) {
@@ -67,7 +70,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
   const fullAudience = me.id === u.id || planLimits(me).fullAudience;
   const topAge = Object.entries(p.audienceAges ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0];
   const hype = await hypeStatus(me, u.id);
-  const allowed = !isBrand || canInteract(me.brand!.tier, p.tier);
+  const allowed = !isBrand || (canInteract(me.brand!.tier, p.tier) && !p.seed); // 🌱 Semente ainda não fecha parceria paga
   const score = isBrand
     ? matchScore({ niches: [me.brand!.segment], platforms: [], state: me.state, city: me.city, tier: me.brand!.tier },
         { ...p, city: u.city, state: u.state, price: p.priceFrom })
@@ -108,6 +111,8 @@ export default async function InfluencerPage({ params, searchParams }: { params:
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Medal tier={p.tier} />
+              {p.seed && <SeedBadge />}
+              {stars > 0 && <span className="rounded-full bg-ouro-soft px-2 py-0.5 text-xs font-bold text-ouro" title="Destaques em desafios das marcas">🏆 {stars} destaque(s) em desafios</span>}
               {isPro(u) && <ProBadge light />}
               {boosted.has(u.id) && <BoostTag />}
               {isMinor(u) && <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold ring-1 ring-white/30" title="Contratos também assinados pelo responsável legal">🛡️ Menor de idade · autorizado pelo responsável</span>}
@@ -167,7 +172,9 @@ export default async function InfluencerPage({ params, searchParams }: { params:
                 <Link href={`/parcerias/nova?com=${u.id}`} className="btn btn-ghost">Propor</Link>
               </div>
             )}
-            {!allowed && <p className="mt-3 rounded-xl bg-alert-soft p-3 text-sm text-alert">Sua marca é {TIER_INFO[me.brand!.tier].label} e este perfil é {TIER_INFO[p.tier].label}. A Influ conecta níveis iguais ou vizinhos.</p>}
+            {!allowed && (p.seed
+              ? <p className="mt-3 rounded-xl bg-jade-soft p-3 text-sm text-jade" data-testid="profile-seed">🌱 Criador no nível Semente: ainda não fecha parcerias pagas. Você pode convidá-lo para um <Link href="/desafios/novo" className="font-semibold underline">desafio</Link> ou para o seu <Link href="/afiliados" className="font-semibold underline">programa de afiliados</Link>.</p>
+              : <p className="mt-3 rounded-xl bg-alert-soft p-3 text-sm text-alert">Sua marca é {TIER_INFO[me.brand!.tier].label} e este perfil é {TIER_INFO[p.tier].label}. A Influ conecta níveis iguais ou vizinhos.</p>)}
           </section>
 
           {/* o elemento que só a Influ tem */}
@@ -197,13 +204,13 @@ export default async function InfluencerPage({ params, searchParams }: { params:
                 <li key={a.id}>
                   <a href={a.url ?? "#"} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-3 rounded-xl p-1.5 hover:bg-bg">
                     <PlatformIcon p={a.platform} size={28} />
-                    <span className="flex-1 text-sm font-semibold">{PLATFORM_LABEL[a.platform]}{a.verified && <span className="ml-1 text-xs font-bold text-jade" title="Número confirmado pela própria rede">✓ verificado</span>}</span>
-                    <b>{compact(a.followers)}</b>
+                    <span className="flex-1 text-sm font-semibold">{PLATFORM_LABEL[a.platform]}{a.verified && <span className="ml-1 text-xs font-bold text-jade" title="Número confirmado pela própria rede">✓ verificado</span>}{!a.verified && a.proofStatus === "APROVADO" && <span className="ml-1 text-xs font-bold text-jade" title="Print do perfil conferido pela equipe da Influ">✓ conferido</span>}</span>
+                    <span className="text-sm"><b>{compact(a.followers)}</b> <span className="text-mute">{audienceWord(a.platform, a.followers)}</span></span>
                   </a>
                 </li>
               ))}
             </ul>
-            <p className="mt-3 border-t border-line pt-3 text-sm"><b>{compact(p.followers)}</b> seguidores no total, <b>{p.engagementRate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b> de engajamento, <b>{nFollowers}</b> seguindo na Influ.</p>
+            <p className="mt-3 border-t border-line pt-3 text-sm"><b>{compact(p.followers)}</b> de público somando as redes, <b>{p.engagementRate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b> de engajamento, <b>{nFollowers}</b> seguindo na Influ.</p>
           </section>
         </aside>
 

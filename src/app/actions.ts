@@ -11,7 +11,7 @@ import { db, users, agencyProfiles, loginAttempts, influencerProfiles, brandProf
 import { cleanText } from "@/lib/moderation";
 import type { SocialLinks } from "@/db/schema";
 import { createSession, destroySession, requireUser, type CurrentUser } from "@/lib/auth";
-import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS, brl, MIN_FOLLOWERS } from "@/lib/constants";
+import { AGE_BANDS, brandTier, influencerTier, NICHES, PLATFORMS, PLATFORM_LABEL, SOCIAL_FIELDS, BOOST_PLANS, VIDEO_FORMATS, brl, SOCIAL_URL, isSeedBy } from "@/lib/constants";
 import { saveImage } from "@/lib/media";
 import { buyBoost } from "@/lib/boosts";
 import * as D from "@/lib/deals";
@@ -38,6 +38,8 @@ import * as HY from "@/lib/hype";
 import * as PEER from "@/lib/peer";
 import * as PROD from "@/lib/products";
 import * as DIST from "@/lib/distributed";
+import * as CH from "@/lib/challenges";
+import * as AFF from "@/lib/affiliates";
 
 export type ActionState = { error?: string; ok?: string; data?: Record<string, unknown> } | undefined;
 
@@ -157,7 +159,6 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       const perNetwork = platforms.map((p) => ({ platform: p, followers: Number(str(fd, `followers_${p}`).replace(/\D/g, "")) }));
       if (perNetwork.some((n) => !n.followers)) return { error: "Informe os seguidores de cada rede escolhida." };
       const followers = perNetwork.reduce((a, b) => a + b.followers, 0);
-      if (followers < MIN_FOLLOWERS) return { error: `Por enquanto a Influ aceita criadores a partir de ${MIN_FOLLOWERS.toLocaleString("pt-BR")} seguidores (somando as redes). Entre na lista de espera e avisamos quando você chegar lá!` };
       // idade: 13+ obrigatório; de 13 a 17, dados do responsável (autoriza por e-mail)
       const { ageFrom, checkGuardian, MIN_AGE, ADULT_AGE } = await import("@/lib/minors");
       const birthDate = str(fd, "birthDate"); const age = ageFrom(birthDate);
@@ -177,6 +178,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
           contentTypes: ["Reels", "Stories"], followers, engagementRate: Number(str(fd, "engagement").replace(",", ".")) || 3,
           priceFrom: toCents(fd.get("priceFrom")) || 10000, tier: influencerTier(followers),
           socialLinks: Object.fromEntries(platforms.map((p) => [p, SOCIAL_URL[p] + handle.slice(1)])),
+          seed: isSeedBy(perNetwork), // 🌱 sem 3.000 numa rede principal: entra como Semente
         });
         await tx.insert(socialAccounts).values(perNetwork.map((n) => ({
           userId: u.id, platform: n.platform, handle, url: SOCIAL_URL[n.platform] + handle.slice(1), followers: n.followers,
@@ -359,6 +361,7 @@ export async function saveOfferAction(_: ActionState, fd: FormData): Promise<Act
 
 /** Limite de serviços ATIVOS do plano (inativos não contam) */
 async function assertOfferSlot(me: CurrentUser) {
+  if (me.influencer?.seed) { const { SEED_BLOCK } = await import("@/lib/seed-level"); throw new D.DealError(SEED_BLOCK()); }
   const max = planLimits(me).activeOffers;
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(offers).where(and(eq(offers.influencerId, me.influencer!.id), eq(offers.active, true)));
   if (n >= max) throw new D.DealError(`Seu plano deixa ${max} serviços ativos ao mesmo tempo. Pause um ou assine o Pro.`);
@@ -377,24 +380,12 @@ export async function toggleOfferAction(_: ActionState, fd: FormData): Promise<A
 }
 
 // ======================= REDES SOCIAIS =======================
-/** Recalcula seguidores totais, redes e nível a partir das contas cadastradas */
+/** Recalcula seguidores totais, redes, nível e o status de Semente 🌱 a partir das contas cadastradas */
 async function syncFollowers(userId: string) {
-  const accs = await db.select().from(socialAccounts).where(eq(socialAccounts.userId, userId));
-  if (!accs.length) return;
-  const total = accs.reduce((a, b) => a + b.followers, 0);
-  const platforms = accs.filter((a) => a.platform !== "SITE").map((a) => a.platform);
-  await db.update(influencerProfiles).set({
-    followers: total, tier: influencerTier(total), platforms,
-    socialLinks: Object.fromEntries(accs.filter((a) => a.url).map((a) => [a.platform, a.url!])),
-  }).where(eq(influencerProfiles.userId, userId));
+  const { recomputeProfile } = await import("@/lib/social-connect");
+  await recomputeProfile(userId);
 }
 
-const SOCIAL_URL: Record<string, string> = {
-  INSTAGRAM: "https://instagram.com/", TIKTOK: "https://tiktok.com/@", YOUTUBE: "https://youtube.com/@",
-  KWAI: "https://kwai.com/@", X: "https://x.com/", TWITCH: "https://twitch.tv/",
-  FACEBOOK: "https://facebook.com/", THREADS: "https://threads.net/@", PINTEREST: "https://pinterest.com/",
-  LINKEDIN: "https://linkedin.com/in/", SNAPCHAT: "https://snapchat.com/add/", KICK: "https://kick.com/",
-};
 
 export async function saveSocialAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
@@ -407,13 +398,16 @@ export async function saveSocialAction(_: ActionState, fd: FormData): Promise<Ac
     if (!followers) return { error: "Informe quantos seguidores tem nessa rede." };
     const url = safeHttpUrl(str(fd, "url")) ?? SOCIAL_URL[platform] + handle.slice(1);
     // conta conectada pela API: os números vêm da rede, não dá para editar à mão
-    const [cur] = await db.select({ verified: socialAccounts.verified }).from(socialAccounts).where(and(eq(socialAccounts.userId, me.id), eq(socialAccounts.platform, platform)));
+    const [cur] = await db.select({ verified: socialAccounts.verified, followers: socialAccounts.followers, handle: socialAccounts.handle }).from(socialAccounts).where(and(eq(socialAccounts.userId, me.id), eq(socialAccounts.platform, platform)));
     if (cur?.verified) return { error: "Esta rede está conectada: os seguidores vêm direto dela. Use “Atualizar agora”." };
+    // mudou o número ou o @: o selo "conferido pela Influ" (print) precisa ser refeito
+    const changed = !cur || cur.followers !== followers || cur.handle !== handle;
+    const proofReset = changed ? { proofStatus: null, proofUrl: null, proofReviewedAt: null } : {};
     await db.insert(socialAccounts).values({ userId: me.id, platform, handle, url, followers })
-      .onConflictDoUpdate({ target: [socialAccounts.userId, socialAccounts.platform], set: { handle, url, followers, verified: false } });
+      .onConflictDoUpdate({ target: [socialAccounts.userId, socialAccounts.platform], set: { handle, url, followers, verified: false, ...proofReset } });
     await syncFollowers(me.id);
     revalidatePath("/", "layout");
-    return { ok: `${PLATFORM_LABEL[platform]} salvo. Seguidores totais e nível recalculados.` };
+    return { ok: `${PLATFORM_LABEL[platform]} salvo. Público total e nível recalculados.` };
   });
 }
 
@@ -891,7 +885,7 @@ export async function couponUseAction(_: ActionState, fd: FormData): Promise<Act
   return guard(async () => {
     const me = await requireUser("BRAND");
     await CP.registerUseManual(me, str(fd, "couponId"), toCents(fd.get("amount")), str(fd, "note"));
-    revalidatePath(`/parcerias/${str(fd, "dealId")}`);
+    if (str(fd, "dealId")) revalidatePath(`/parcerias/${str(fd, "dealId")}`); else revalidatePath("/afiliados");
     return { ok: "Venda registrada." };
   });
 }
@@ -1375,5 +1369,115 @@ export async function waitlistPurgeAction(_: ActionState, fd: FormData): Promise
     const n = await W.purge();
     revalidatePath("/admin/lista");
     return { ok: `Lista encerrada: ${n} pré-cadastro(s) apagado(s). As contas ativadas continuam normais.` };
+  });
+}
+
+
+// ======================= DESAFIOS ABERTOS =======================
+export async function createChallengeAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const c = await CH.createChallenge(me, {
+      title: str(fd, "title"), description: str(fd, "description"), rules: str(fd, "rules"), prize: str(fd, "prize"),
+      platforms: list(fd, "platforms"), days: Number(str(fd, "days")) || 14, imageUrl: await saveImage(me.id, fd.get("image")),
+    });
+    redirect(`/desafios/${c.id}?novo=1`);
+  });
+}
+export async function enterChallengeAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    await CH.enterChallenge(me, str(fd, "id"), str(fd, "url"), str(fd, "note"));
+    revalidatePath(`/desafios/${str(fd, "id")}`);
+    return { ok: "Participação enviada! A marca vai ver seu post. Boa sorte 🍀" };
+  });
+}
+export async function reviewEntryAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    const st = str(fd, "status");
+    await CH.reviewEntry(me, str(fd, "entryId"), st === "DESTAQUE" ? "DESTAQUE" : st === "RECUSADO" ? "RECUSADO" : "ENVIADO");
+    revalidatePath(`/desafios/${str(fd, "id")}`);
+    return { ok: st === "DESTAQUE" ? "Destaque escolhido! O criador foi avisado." : "Atualizado." };
+  });
+}
+export async function closeChallengeAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser();
+    await CH.closeChallenge(me, str(fd, "id"));
+    revalidatePath(`/desafios/${str(fd, "id")}`);
+    return { ok: "Desafio encerrado." };
+  });
+}
+
+// ======================= AFILIADOS =======================
+export async function saveAffiliateProgramAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    await AFF.saveProgram(me, { benefit: str(fd, "benefit"), commissionPercent: Number(str(fd, "commissionPercent").replace(",", ".")), description: str(fd, "description"), active: fd.get("active") === "on" });
+    revalidatePath("/afiliados");
+    return { ok: "Programa de afiliados salvo." };
+  });
+}
+export async function joinAffiliateAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const c = await AFF.joinProgram(me, str(fd, "programId"), str(fd, "code"));
+    revalidatePath("/afiliados");
+    return { ok: `Pronto! Seu cupom é ${c.code}. Divulgue e ganhe a cada venda.` };
+  });
+}
+export async function payCommissionsAction(_: ActionState): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("BRAND");
+    const r = await AFF.payCommissions(me);
+    revalidatePath("/afiliados");
+    return { ok: `${brl(r.total)} em comissões pagas para ${r.creators} criador(es).` };
+  });
+}
+
+// ======================= VERIFICAÇÃO POR PRINT =======================
+export async function socialProofAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const proofUrl = await saveImage(me.id, fd.get("proof"));
+    if (!proofUrl) return { error: "Envie o print do seu perfil mostrando o @ e o número." };
+    const r = await db.update(socialAccounts).set({ proofUrl, proofStatus: "PENDENTE", proofNote: null, proofReviewedAt: null })
+      .where(and(eq(socialAccounts.id, str(fd, "id")), eq(socialAccounts.userId, me.id), eq(socialAccounts.verified, false))).returning({ id: socialAccounts.id });
+    if (!r.length) return { error: "Rede não encontrada." };
+    const { notifyAdmins } = await import("@/lib/notify");
+    await notifyAdmins({ kind: "CONTA", group: true, link: "/admin/conferencias", title: "Prints de redes para conferir", body: `${me.name} enviou um print.` });
+    revalidatePath("/perfil/redes");
+    return { ok: "Print enviado! A equipe confere em até 2 dias úteis." };
+  });
+}
+export async function reviewProofAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    await requireUser("ADMIN");
+    const ok = str(fd, "decision") === "approve";
+    const followers = Number(str(fd, "followers").replace(/\D/g, ""));
+    const [a] = await db.update(socialAccounts).set({
+      proofStatus: ok ? "APROVADO" : "RECUSADO", proofNote: cleanText(str(fd, "note")).slice(0, 200) || null, proofReviewedAt: new Date(),
+      ...(ok && followers > 0 ? { followers } : {}),
+    }).where(eq(socialAccounts.id, str(fd, "id"))).returning();
+    if (!a) return { error: "Não encontrado." };
+    await syncFollowers(a.userId);
+    const { notify } = await import("@/lib/notify");
+    await notify({ userId: a.userId, kind: "CONTA", link: "/perfil/redes",
+      title: ok ? `✓ ${PLATFORM_LABEL[a.platform]} conferido pela Influ` : `Print do ${PLATFORM_LABEL[a.platform]} não aprovado`,
+      body: ok ? "Seu número agora aparece com o selo de conferido." : (a.proofNote ?? "Envie um print mais nítido, mostrando o @ e o número.") });
+    revalidatePath("/admin/conferencias");
+    return { ok: ok ? "Aprovado." : "Recusado." };
+  });
+}
+
+export async function telegramVerifyAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    if (!(await rateLimit(`telegram:${me.id}`, 10, 3600))) return { error: "Muitas tentativas. Tente de novo em uma hora." };
+    const { verifyChannel } = await import("@/lib/telegram");
+    const r = await verifyChannel(me.id, str(fd, "channel"));
+    revalidatePath("/perfil/redes");
+    return { ok: `Telegram verificado ✓ ${r.handle} com ${r.followers.toLocaleString("pt-BR")} inscritos.` };
   });
 }

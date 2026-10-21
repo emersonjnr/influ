@@ -31,7 +31,7 @@ export type Limits = {
   aiTexts: number;            // textos melhorados pela IA por dia
   peerInvites: number;        // convites de collab para outros criadores, por semana
   products: number;           // produtos no catálogo da marca
-  distributed: boolean;       // criar campanha distribuída (uma verba para muitos criadores, de qualquer nível)
+  distributed: boolean;       // criar campanha distribuída (uma verba para muitos criadores, do nível da marca para baixo)
   schedule: boolean;          // agendar campanhas
   fullAudience: boolean;      // ver o público completo dos criadores (faixas etárias, cidade, engajamento)
   whoSaved: boolean;          // ver QUEM salvou seu perfil (o grátis vê só o número)
@@ -105,7 +105,7 @@ export function comparison(role: PlanRole): Row[] {
     { label: "Propostas novas por dia", free: n(f.dailyStarts), pro: n(p.dailyStarts) },
     { label: "Campanhas abertas ao mesmo tempo", free: n(f.openCampaigns), pro: n(p.openCampaigns) },
     { label: "Agendar campanha para publicar depois", free: false, pro: true },
-    { label: "Divulgação em escala (várias vagas)", hint: "Uma verba dividida entre dezenas de micro e pequenos criadores, de qualquer nível. Eventos em grupo seguem liberados no Grátis.", free: false, pro: true },
+    { label: "Divulgação em escala (várias vagas)", hint: "Uma verba dividida entre dezenas de micro e pequenos criadores, do nível da marca para baixo. Eventos em grupo seguem liberados no Grátis.", free: false, pro: true },
     { label: "Produtos no catálogo da marca", hint: "Escolha os produtos ao criar campanhas e permutas.", free: n(f.products), pro: n(p.products) },
     { label: "Público completo dos criadores", hint: "Faixas etárias, cidade principal e engajamento. No grátis: resumo.", free: "Resumo", pro: "Completo" },
     { label: "Perfis salvos nos favoritos", free: n(f.favorites), pro: n(p.favorites) },

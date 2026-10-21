@@ -68,22 +68,19 @@ export default async function Carrinho({ searchParams }: { searchParams: Promise
             const img = (d.offerId && imgs.get(d.offerId)) || (d.campaignId && imgs.get(d.campaignId)) || null;
             return (
               <li key={d.id}>
-                <Link href={`/parcerias/${d.id}`} className="group block">
-                  <div className="grid grid-cols-[1.25rem_1fr_6.5rem] overflow-hidden rounded-2xl ring-1 ring-line group-hover:ring-brand">
-                    <span className={d.status === "CONCLUIDA" ? "bg-jade" : d.status === "CANCELADA" ? "bg-danger" : "bg-[#fff59d]"} />
-                    <div className="h-28">
-                      {img ? <img src={img} alt="" className="size-full object-cover" /> : <GenCover seed={d.id} title={d.title} className="!aspect-auto h-full !rounded-none" />}
-                    </div>
-                    <div className="flex flex-col items-center justify-between border-l border-line bg-white">
-                      <span className="grid flex-1 place-items-center"><PlatformIcon p={d.platform} size={40} /></span>
-                      <span className="w-full bg-[#fff59d] py-1 text-center text-sm font-bold">{dealPrice(d)}</span>
-                    </div>
-                  </div>
-                  <p className="mt-2 truncate font-semibold group-hover:text-brand-deep">{d.title}</p>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-sm">
-                    <span className="flex items-center gap-2 text-ink-soft"><Avatar name={other} size={26} src={otherAvatar} />{other}</span>
-                    <span className="flex items-center gap-2"><StatusPill status={d.status} /><span className="hidden text-xs text-mute sm:inline">{dateBR(d.updatedAt)}</span></span>
-                  </div>
+                <Link href={`/parcerias/${d.id}`} className="group flex items-stretch gap-3 rounded-2xl p-2 ring-1 ring-line group-hover:ring-brand hover:ring-brand" data-testid="cart-row">
+                  {/* faixa de status + miniatura quadrada (a imagem não estica nem pixela) */}
+                  <span className={`w-1.5 shrink-0 rounded-full ${d.status === "CONCLUIDA" ? "bg-jade" : d.status === "CANCELADA" ? "bg-danger" : "bg-sun"}`} aria-hidden />
+                  <span className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-bg sm:size-24">
+                    {img ? <img src={img} alt="" className="size-full object-cover" loading="lazy" /> : <GenCover seed={d.id} title={d.title} className="!aspect-auto h-full !rounded-none" />}
+                    <span className="absolute bottom-1 right-1 rounded-full bg-white p-1 shadow"><PlatformIcon p={d.platform} size={16} /></span>
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col justify-between gap-1 py-0.5">
+                    <span className="line-clamp-2 font-semibold leading-snug group-hover:text-brand-deep">{d.title}</span>
+                    <span className="flex min-w-0 items-center gap-2 text-sm text-ink-soft"><Avatar name={other} size={22} src={otherAvatar} /><span className="truncate">{other}</span></span>
+                    <span className="flex flex-wrap items-center gap-2"><StatusPill status={d.status} /><span className="text-xs text-mute">{dateBR(d.updatedAt)}</span></span>
+                  </span>
+                  <span className="shrink-0 self-start rounded-lg bg-[#fff59d] px-2 py-1 text-sm font-bold">{dealPrice(d)}</span>
                 </Link>
                 {d.status === "CONCLUIDA" && (
                   <div className="mt-2 flex gap-2">

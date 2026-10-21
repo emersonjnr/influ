@@ -10,7 +10,7 @@ import { visibleUser, liveCampaign } from "./visible";
 
 /** Serviços à venda (vitrine de produtos). Destacados primeiro, depois por nota. */
 export async function listServices(viewerTier: Tier | null, opts: { limit?: number; platform?: string; maxPrice?: number; niche?: string; q?: string; sort?: string; perUser?: number } = {}) {
-  const where = [eq(offers.active, true), visibleUser()];
+  const where = [eq(offers.active, true), visibleUser(), eq(influencerProfiles.seed, false)];
   if (viewerTier) where.push(inArray(influencerProfiles.tier, visibleTiers(viewerTier)));
   if (opts.platform) where.push(eq(offers.platform, opts.platform));
   if (opts.maxPrice) where.push(sql`${offers.price} <= ${opts.maxPrice * 100}`);

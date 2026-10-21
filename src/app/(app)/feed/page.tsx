@@ -35,7 +35,7 @@ export default async function Feed({ searchParams }: { searchParams: Promise<{ v
   ]);
   // "Acontecendo agora": parcerias fechadas, em formato compacto (sem poluir o feed com anúncios)
   const [activity, collabsOpen, ads, trend] = await Promise.all([
-    recentActivity(5), listOpenCollabs(tier, 6),
+    recentActivity(5), listOpenCollabs(tier, 6, undefined, me.role === "INFLUENCER"),
     tier && !onlyFollowing ? pickSponsored({ id: me.id, role: me.role, tier }, 2) : Promise.resolve([]),
     trending("INFLUENCER", tier, 10),
   ]);

@@ -45,6 +45,7 @@ export const txTypeEnum = pgEnum("tx_type", [
   "CREDITOS",  // pacote de candidaturas extras (receita da Influ)
   "TAXA_PERMUTA", // taxa da Influ sobre uma permuta, paga em dinheiro pela marca
   "ASSINATURA",   // mensalidade do plano Pro (receita recorrente da Influ)
+  "COMISSAO",     // comissão de afiliado (cupom) paga pela marca ao criador
 ]);
 
 // O que está sendo destacado: o perfil do usuário ou uma campanha específica
@@ -52,7 +53,7 @@ export const boostKindEnum = pgEnum("boost_kind", ["PERFIL", "CAMPANHA"]);
 
 export type Addon = { name: string; price: number }; // price em centavos
 export type MessageMeta = { amount?: number; title?: string; state?: "aberta" | "aceita" | "recusada" | "substituida"; by?: string };
-export type SocialLinks = Partial<Record<"INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "KWAI" | "X" | "TWITCH" | "FACEBOOK" | "THREADS" | "PINTEREST" | "LINKEDIN" | "SNAPCHAT" | "KICK" | "SITE", string>>;
+export type SocialLinks = Partial<Record<"INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "KWAI" | "X" | "TWITCH" | "FACEBOOK" | "THREADS" | "PINTEREST" | "LINKEDIN" | "SNAPCHAT" | "KICK" | "DISCORD" | "TELEGRAM" | "SITE", string>>;
 
 export const users = pgTable("users", {
   id: id(),
@@ -190,6 +191,9 @@ export const influencerProfiles = pgTable("influencer_profiles", {
   profileViews: integer("profile_views").default(0).notNull(),
   rating: real("rating").default(0).notNull(),
   reviewsCount: integer("reviews_count").default(0).notNull(),
+  // 🌱 Semente: ainda não tem 3.000 numa rede principal. Participa da comunidade, desafios e afiliados,
+  // mas não fecha parceria paga nem aparece na busca das marcas. Recalculado a cada mudança nas redes.
+  seed: boolean("seed").default(false).notNull(),
 });
 
 export const brandProfiles = pgTable("brand_profiles", {
@@ -248,6 +252,11 @@ export const socialAccounts = pgTable("social_accounts", {
   lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
   syncError: text("sync_error"),
   stats: jsonb("stats").$type<{ posts?: number; likes?: number; views?: number; following?: number }>(),
+  // verificação por print (redes sem conexão oficial): o admin confere e aprova
+  proofUrl: text("proof_url"),
+  proofStatus: text("proof_status"),                  // PENDENTE | APROVADO | RECUSADO
+  proofNote: text("proof_note"),
+  proofReviewedAt: timestamp("proof_reviewed_at", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("social_user_platform_idx").on(t.userId, t.platform)]);
 
@@ -580,6 +589,7 @@ export const coupons = pgTable("coupons", {
   brandId: text("brand_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   influencerId: text("influencer_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   dealId: text("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  affiliateProgramId: text("affiliate_program_id"),   // cupom de afiliado (sem parceria)
   code: text("code").notNull(),
   benefit: text("benefit").notNull(), // "10% de desconto", "sobremesa grátis"...
   active: boolean("active").default(true).notNull(),
@@ -592,8 +602,54 @@ export const couponUses = pgTable("coupon_uses", {
   amount: integer("amount").notNull(),     // valor da venda (centavos)
   source: text("source").notNull(),        // MANUAL (marca registrou) ou API (loja online)
   note: text("note"),
+  commission: integer("commission").default(0).notNull(), // afiliado: comissão devida ao criador (centavos)
+  commissionPaidAt: timestamp("commission_paid_at", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [index("coupon_uses_coupon_idx").on(t.couponId)]);
+
+// ============================================================
+// DESAFIOS ABERTOS: a marca lança, qualquer criador (inclusive Semente 🌱) participa postando.
+// Sem contrato e sem pagamento; prêmio opcional (cupom, produto, repost) para os destaques.
+// ============================================================
+export const challenges = pgTable("challenges", {
+  id: id(),
+  brandId: text("brand_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  rules: text("rules").notNull(),                 // o que postar, hashtag, marcação
+  prize: text("prize"),                           // opcional
+  platforms: text("platforms").array().default([]).notNull(),
+  imageUrl: text("image_url"),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  open: boolean("open").default(true).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("challenges_open_idx").on(t.open, t.endsAt)]);
+
+export const challengeEntries = pgTable("challenge_entries", {
+  id: id(),
+  challengeId: text("challenge_id").notNull().references(() => challenges.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  note: text("note"),
+  status: text("status").default("ENVIADO").notNull(),   // ENVIADO | DESTAQUE | RECUSADO
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("challenge_entry_user_idx").on(t.challengeId, t.userId), index("challenge_entries_user_idx").on(t.userId, t.createdAt)]);
+export type Challenge = typeof challenges.$inferSelect;
+
+// ============================================================
+// AFILIADOS: a marca abre um programa com comissão por venda; o criador pega o próprio cupom.
+// Só ganha quando vende (cupom rastreável). A marca paga as comissões pela carteira.
+// ============================================================
+export const affiliatePrograms = pgTable("affiliate_programs", {
+  id: id(),
+  brandId: text("brand_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  benefit: text("benefit").notNull(),              // o que o cliente ganha: "10% de desconto"
+  commissionPercent: integer("commission_percent").notNull(), // % da venda para o criador
+  description: text("description"),
+  active: boolean("active").default(true).notNull(),
+  createdAt: createdAt(),
+});
+export type AffiliateProgram = typeof affiliatePrograms.$inferSelect;
 
 // ============================================================
 // COLLAB EM GRUPO: uma ação com várias vagas; cada participante tem o próprio contrato

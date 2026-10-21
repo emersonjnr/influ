@@ -18,6 +18,22 @@ export async function onboardingSteps(me: CurrentUser): Promise<Step[]> {
       n(db.select({ n: count }).from(portfolioItems).where(eq(portfolioItems.userId, me.id))),
       n(db.select({ n: count }).from(deals).where(eq(deals.influencerId, me.id))),
     ]);
+    if (p.seed) {
+      // 🌱 Semente: primeiros passos sem parceria paga (ela abre sozinha ao chegar a 3.000 numa rede principal)
+      const { challengeEntries, coupons, socialAccounts } = await import("@/db");
+      const [nEntries, nCoupons, nVerified] = await Promise.all([
+        n(db.select({ n: count }).from(challengeEntries).where(eq(challengeEntries.userId, me.id))),
+        n(db.select({ n: count }).from(coupons).where(eq(coupons.influencerId, me.id))),
+        n(db.select({ n: count }).from(socialAccounts).where(and(eq(socialAccounts.userId, me.id), eq(socialAccounts.verified, true)))),
+      ]);
+      return [
+        { key: "foto", title: "Coloque uma foto sua", why: "Perfis com foto chamam mais atenção das marcas.", href: "/perfil", cta: "Adicionar foto", done: !!me.avatarUrl },
+        { key: "bio", title: "Conte quem é seu público", why: "Quando você sair do Semente, a marca já vai te conhecer.", href: "/perfil", cta: "Escrever bio", done: p.bio.trim().length >= 40 && p.bio !== "Criador de conteúdo na Influ." },
+        { key: "desafio", title: "Participe de um desafio", why: "Os destaques ganham selo no perfil e, às vezes, prêmio.", href: "/desafios", cta: "Ver desafios", done: nEntries > 0 },
+        { key: "afiliado", title: "Pegue um cupom de afiliado", why: "Seu primeiro dinheiro na Influ: comissão a cada venda.", href: "/afiliados", cta: "Ver marcas", done: nCoupons > 0 },
+        { key: "redes", title: "Conecte suas redes", why: "Os números sobem sozinhos e a promoção é automática.", href: "/perfil/redes", cta: "Conectar", done: nVerified > 0, optional: true },
+      ];
+    }
     return [
       { key: "foto", title: "Coloque uma foto sua", why: "Perfis com foto recebem muito mais propostas.", href: "/perfil", cta: "Adicionar foto", done: !!me.avatarUrl },
       { key: "bio", title: "Conte quem é seu público", why: "A marca quer saber com quem você fala e onde.", href: "/perfil", cta: "Escrever bio", done: p.bio.trim().length >= 40 && p.bio !== "Criador de conteúdo na Influ." },

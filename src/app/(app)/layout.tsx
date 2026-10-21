@@ -81,7 +81,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   <Avatar name={displayName} size={40} src={me.avatarUrl} />
                   <div className="min-w-0">
                     <p className="truncate font-bold">{displayName}</p>
-                    {(me.influencer || me.brand) && <span className="flex flex-wrap items-center gap-1"><Medal tier={userTier(me)} />{isPro(me) && <ProBadge brand={!!me.brand} />}</span>}
+                    {(me.influencer || me.brand) && <span className="flex flex-wrap items-center gap-1">{me.influencer?.seed && <span className="badge bg-jade-soft text-jade">🌱 Semente</span>}<Medal tier={userTier(me)} />{isPro(me) && <ProBadge brand={!!me.brand} />}</span>}
                     {isAgency && <span className="badge bg-violet-soft text-violet">Agência</span>}
                   </div>
                 </div>
@@ -89,6 +89,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   ["/admin", "Painel da plataforma"],
                   ["/admin/usuarios", "Contas e moderação"],
                   ["/admin/lista", "Lista de espera"],
+                  ["/admin/conferencias", "Conferência de redes (prints)"],
                   ["/admin/pagamentos", "Pagamentos"],
                   ["/admin/erros", "Erros do sistema"],
                   ["/admin/emails", "Mensagens enviadas"],
@@ -108,7 +109,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   ["/planos", isPro(me) ? "⭐ Meu plano Pro" : "⭐ Planos · conheça o Pro"],
                   me.influencer ? ["/conversas", "Conversas com criadores"] : null,
                   me.brand ? ["/vagas", "👥 Campanhas com várias vagas"] : null,
-                  ["/destaque", "Ficar em destaque"],
+                  ["/desafios", "🏆 Desafios das marcas"],
+                  ["/afiliados", me.brand ? "🔗 Programa de afiliados" : "🔗 Cupom de afiliado"],
+                  me.influencer?.seed ? null : ["/destaque", "Ficar em destaque"],
                   ["/favoritos", "Favoritos"],
                   ["/notificacoes", "Notificações"],
                   ["/indique", "🎁 Indique e ganhe"],

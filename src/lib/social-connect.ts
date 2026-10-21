@@ -11,9 +11,12 @@
 //  - Twitch:    login Twitch → seguidores do canal (streamers)
 //  - Pinterest: API v5 (escopo user_accounts:read) → seguidores e visualizações mensais
 //  - Threads:   Threads API da Meta (threads_basic + threads_manage_insights) → seguidores
+//  - Facebook:  login do Facebook (pages_show_list + pages_read_engagement) → seguidores da maior página
+//  - Discord:   login Discord (identify + guilds) → soma dos membros dos servidores que a pessoa é DONA
+//  - Telegram:  sem login: o criador põe o robô da Influ como admin do canal → inscritos (lib/telegram.ts)
 //
-// Sem API oficial de seguidores (ou só paga): X (API paga), Kwai, Kick, Facebook (exige revisão
-// da Meta para páginas), LinkedIn e Snapchat. Essas ficam como "informado pelo criador".
+// Sem API oficial de seguidores (ou só paga): X (API paga), Kwai, Kick (a API não devolve seguidores),
+// LinkedIn e Snapchat. Essas ficam como "informado pelo criador" + verificação por print (selo "conferido").
 //
 // Cada rede só aparece quando as chaves do app estão configuradas (veja DEPLOY.md 8.8).
 // Os tokens ficam CRIPTOGRAFADOS no banco. Só pedimos permissão de leitura.
@@ -26,8 +29,9 @@ import { appUrl } from "./email";
 import { influencerTier } from "./constants";
 import { DealError } from "./deals";
 
-export type Provider = "YOUTUBE" | "INSTAGRAM" | "TIKTOK" | "TWITCH" | "PINTEREST" | "THREADS";
-type Stats = { providerUserId: string; handle: string; url: string; followers: number; stats: { posts?: number; likes?: number; views?: number; following?: number } };
+export type Provider = "YOUTUBE" | "INSTAGRAM" | "TIKTOK" | "TWITCH" | "PINTEREST" | "THREADS" | "FACEBOOK" | "DISCORD";
+const GRAPH = "https://graph.facebook.com/v23.0";
+type Stats = { providerUserId: string; handle: string; url: string; followers: number; note?: string | null; stats: { posts?: number; likes?: number; views?: number; following?: number } };
 type Tokens = { access: string; refresh?: string | null; expiresIn?: number | null };
 
 // Em testes, tudo aponta para um servidor falso (SOCIAL_TEST_BASE)
@@ -71,9 +75,21 @@ const CFG = {
     token: () => url("https://graph.threads.net/oauth/access_token", "/threads/token"),
     scope: "threads_basic,threads_manage_insights",
   },
+  FACEBOOK: {
+    id: () => process.env.FACEBOOK_APP_ID, secret: () => process.env.FACEBOOK_APP_SECRET,
+    authorize: () => url("https://www.facebook.com/v23.0/dialog/oauth", "/facebook/auth"),
+    token: () => url(`${GRAPH}/oauth/access_token`, "/facebook/token"),
+    scope: "pages_show_list,pages_read_engagement",
+  },
+  DISCORD: {
+    id: () => process.env.DISCORD_CLIENT_ID, secret: () => process.env.DISCORD_CLIENT_SECRET,
+    authorize: () => url("https://discord.com/oauth2/authorize", "/discord/auth"),
+    token: () => url("https://discord.com/api/oauth2/token", "/discord/token"),
+    scope: "identify guilds",
+  },
 } as const;
 
-export const PROVIDERS: Provider[] = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "TWITCH", "THREADS", "PINTEREST"];
+export const PROVIDERS: Provider[] = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "TWITCH", "THREADS", "PINTEREST", "FACEBOOK", "DISCORD"];
 /** Redes com conexão oficial, agrupadas para a tela (streaming separado) */
 export const STREAMING: string[] = ["TWITCH", "KICK", "YOUTUBE"];
 export const providerEnabled = (p: Provider) => Boolean(CFG[p].id() && CFG[p].secret());
@@ -138,6 +154,11 @@ async function exchange(p: Provider, code: string): Promise<Tokens> {
     const j = await form(c.token(), { grant_type: "authorization_code", code, redirect_uri: redirectUri(p) }, basic(p));
     return { access: j.access_token, refresh: j.refresh_token, expiresIn: j.expires_in };
   }
+  if (p === "FACEBOOK") {
+    const short = await form(c.token(), { client_id: c.id()!, client_secret: c.secret()!, redirect_uri: redirectUri(p), code });
+    const long = await getJson(`${url(`${GRAPH}/oauth/access_token`, "/facebook/long")}?${new URLSearchParams({ grant_type: "fb_exchange_token", client_id: c.id()!, client_secret: c.secret()!, fb_exchange_token: short.access_token })}`);
+    return { access: long.access_token, expiresIn: long.expires_in ?? 60 * 86400 };
+  }
   if (p === "THREADS") {
     const short = await form(c.token(), { client_id: c.id()!, client_secret: c.secret()!, grant_type: "authorization_code", redirect_uri: redirectUri(p), code });
     const long = await getJson(`${url("https://graph.threads.net/access_token", "/threads/long")}?${new URLSearchParams({ grant_type: "th_exchange_token", client_secret: c.secret()!, access_token: short.access_token })}`);
@@ -155,6 +176,10 @@ async function refresh(p: Provider, row: typeof socialAccounts.$inferSelect): Pr
     const j = await getJson(`${url("https://graph.instagram.com/refresh_access_token", "/instagram/refresh")}?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: at })}`);
     return { access: j.access_token, expiresIn: j.expires_in };
   }
+  if (p === "FACEBOOK" && at) {
+    const j = await getJson(`${url(`${GRAPH}/oauth/access_token`, "/facebook/long")}?${new URLSearchParams({ grant_type: "fb_exchange_token", client_id: c.id()!, client_secret: c.secret()!, fb_exchange_token: at })}`);
+    return { access: j.access_token, expiresIn: j.expires_in ?? 60 * 86400 };
+  }
   if (p === "THREADS" && at) {
     const j = await getJson(`${url("https://graph.threads.net/refresh_access_token", "/threads/refresh")}?${new URLSearchParams({ grant_type: "th_refresh_token", access_token: at })}`);
     return { access: j.access_token, expiresIn: j.expires_in };
@@ -171,6 +196,7 @@ async function refresh(p: Provider, row: typeof socialAccounts.$inferSelect): Pr
 }
 
 // ---------------- passo 3: ler os números ----------------
+export const HIDDEN_SUBS = "Inscritos ocultos no YouTube. Para aparecer aqui, desmarque “Ocultar o número de inscritos” no YouTube Studio (Configurações → Canal → Configurações avançadas) e toque em Atualizar agora.";
 async function fetchStats(p: Provider, access: string): Promise<Stats> {
   if (p === "YOUTUBE") {
     const j = await getJson(`${url("https://www.googleapis.com/youtube/v3/channels", "/youtube/channels")}?part=snippet,statistics&mine=true`, { Authorization: `Bearer ${access}` });
@@ -178,7 +204,10 @@ async function fetchStats(p: Provider, access: string): Promise<Stats> {
     if (!ch) throw new DealError("Essa conta Google não tem um canal do YouTube.");
     const handle = ch.snippet?.customUrl ? (ch.snippet.customUrl.startsWith("@") ? ch.snippet.customUrl : `@${ch.snippet.customUrl}`) : ch.snippet?.title ?? "canal";
     return { providerUserId: ch.id, handle, url: `https://youtube.com/${ch.snippet?.customUrl ? handle : `channel/${ch.id}`}`,
-      followers: Number(ch.statistics?.subscriberCount ?? 0), stats: { views: Number(ch.statistics?.viewCount ?? 0), posts: Number(ch.statistics?.videoCount ?? 0) } };
+      followers: Number(ch.statistics?.subscriberCount ?? 0),
+      // canal que esconde os inscritos: a API devolve 0 — avisamos em vez de mostrar "0 inscritos"
+      note: ch.statistics?.hiddenSubscriberCount ? HIDDEN_SUBS : null,
+      stats: { views: Number(ch.statistics?.viewCount ?? 0), posts: Number(ch.statistics?.videoCount ?? 0) } };
   }
   if (p === "INSTAGRAM") {
     const j = await getJson(`${url("https://graph.instagram.com/me", "/instagram/me")}?fields=user_id,username,followers_count,follows_count,media_count,account_type&access_token=${encodeURIComponent(access)}`);
@@ -191,6 +220,24 @@ async function fetchStats(p: Provider, access: string): Promise<Stats> {
     if (!me) throw new DealError("A Twitch não devolveu os dados do canal.");
     const f = await getJson(`${url("https://api.twitch.tv/helix/channels/followers", "/twitch/followers")}?broadcaster_id=${me.id}&first=1`, h);
     return { providerUserId: me.id, handle: `@${me.login}`, url: `https://twitch.tv/${me.login}`, followers: Number(f.total ?? 0), stats: {} };
+  }
+  if (p === "FACEBOOK") {
+    // a pessoa pode administrar várias páginas: vale a de mais seguidores
+    const j = await getJson(`${url(`${GRAPH}/me/accounts`, "/facebook/pages")}?fields=id,name,link,followers_count,fan_count&limit=50&access_token=${encodeURIComponent(access)}`);
+    const pages = (j.data ?? []) as { id: string; name: string; link?: string; followers_count?: number; fan_count?: number }[];
+    if (!pages.length) throw new DealError("Não encontramos nenhuma Página do Facebook que você administre.");
+    const pg = pages.sort((a, b) => (b.followers_count ?? b.fan_count ?? 0) - (a.followers_count ?? a.fan_count ?? 0))[0];
+    return { providerUserId: pg.id, handle: pg.name, url: pg.link ?? `https://facebook.com/${pg.id}`, followers: Number(pg.followers_count ?? pg.fan_count ?? 0), stats: {} };
+  }
+  if (p === "DISCORD") {
+    const h = { Authorization: `Bearer ${access}` };
+    const me = await getJson(url("https://discord.com/api/users/@me", "/discord/me"), h);
+    const guilds = (await getJson(url("https://discord.com/api/users/@me/guilds?with_counts=true", "/discord/guilds"), h)) as { id: string; name: string; owner?: boolean; approximate_member_count?: number }[];
+    const owned = guilds.filter((g) => g.owner);
+    if (!owned.length) throw new DealError("Você não é dono de nenhum servidor no Discord. Só contam os servidores que você criou.");
+    return { providerUserId: String(me.id), handle: `@${me.username}`, url: `https://discord.com/users/${me.id}`,
+      // soma os membros dos servidores de que a pessoa é dona (o maior aparece como referência no @)
+      followers: owned.reduce((a, g) => a + (g.approximate_member_count ?? 0), 0), stats: { posts: owned.length } };
   }
   if (p === "PINTEREST") {
     const j = await getJson(url("https://api.pinterest.com/v5/user_account", "/pinterest/me"), { Authorization: `Bearer ${access}` });
@@ -214,12 +261,16 @@ async function fetchStats(p: Provider, access: string): Promise<Stats> {
 /** Recalcula seguidores totais, redes e nível do criador a partir das contas */
 export async function recomputeProfile(userId: string) {
   const accs = await db.select().from(socialAccounts).where(eq(socialAccounts.userId, userId));
-  if (!accs.length) return;
-  const total = accs.reduce((a, b) => a + b.followers, 0);
-  await db.update(influencerProfiles).set({
-    followers: total, tier: influencerTier(total), platforms: accs.map((a) => a.platform),
-    socialLinks: Object.fromEntries(accs.filter((a) => a.url).map((a) => [a.platform, a.url!])),
-  }).where(eq(influencerProfiles.userId, userId));
+  if (accs.length) {
+    const total = accs.reduce((a, b) => a + b.followers, 0);
+    await db.update(influencerProfiles).set({
+      followers: total, tier: influencerTier(total), platforms: accs.map((a) => a.platform),
+      socialLinks: Object.fromEntries(accs.filter((a) => a.url).map((a) => [a.platform, a.url!])),
+    }).where(eq(influencerProfiles.userId, userId));
+  }
+  // 🌱 entra/sai do nível Semente conforme a maior rede principal
+  const { refreshSeed } = await import("./seed-level");
+  await refreshSeed(userId);
 }
 
 /** Callback: guarda os tokens (criptografados), lê os números e marca como verificado */
@@ -234,7 +285,7 @@ export async function connect(userId: string, p: Provider, code: string) {
     handle: s.handle, url: s.url, followers: s.followers, stats: s.stats, verified: true, providerUserId: s.providerUserId,
     accessToken: seal(tokens.access), refreshToken: tokens.refresh ? seal(tokens.refresh) : null,
     tokenExpiresAt: tokens.expiresIn ? new Date(Date.now() + tokens.expiresIn * 1000) : null,
-    verifiedAt: new Date(), lastSyncAt: new Date(), syncError: null,
+    verifiedAt: new Date(), lastSyncAt: new Date(), syncError: s.note ?? null,
   };
   await db.insert(socialAccounts).values({ userId, platform: p, ...values })
     .onConflictDoUpdate({ target: [socialAccounts.userId, socialAccounts.platform], set: values });
@@ -244,11 +295,12 @@ export async function connect(userId: string, p: Provider, code: string) {
 
 /** Atualiza os números de uma conta conectada (renova o token se precisar) */
 export async function syncAccount(row: typeof socialAccounts.$inferSelect) {
+  if (row.platform === "TELEGRAM") return (await import("./telegram")).syncTelegram(row);
   const p = row.platform as Provider;
   if (!row.verified || !PROVIDERS.includes(p) || !providerEnabled(p)) return;
   try {
     let access = open(row.accessToken);
-    const soon = row.tokenExpiresAt && row.tokenExpiresAt.getTime() - Date.now() < (p === "INSTAGRAM" || p === "THREADS" ? 7 * 86400_000 : 10 * 60_000);
+    const soon = row.tokenExpiresAt && row.tokenExpiresAt.getTime() - Date.now() < (p === "INSTAGRAM" || p === "THREADS" || p === "FACEBOOK" ? 7 * 86400_000 : 10 * 60_000);
     let patch: Partial<typeof socialAccounts.$inferInsert> = {};
     if (!access || soon) {
       const t = await refresh(p, row);
@@ -257,7 +309,7 @@ export async function syncAccount(row: typeof socialAccounts.$inferSelect) {
       patch = { accessToken: seal(t.access), ...(t.refresh ? { refreshToken: seal(t.refresh) } : {}), tokenExpiresAt: t.expiresIn ? new Date(Date.now() + t.expiresIn * 1000) : null };
     }
     const s = await fetchStats(p, access!);
-    await db.update(socialAccounts).set({ ...patch, followers: s.followers, stats: s.stats, handle: s.handle, url: s.url, lastSyncAt: new Date(), syncError: null })
+    await db.update(socialAccounts).set({ ...patch, followers: s.followers, stats: s.stats, handle: s.handle, url: s.url, lastSyncAt: new Date(), syncError: s.note ?? null })
       .where(eq(socialAccounts.id, row.id));
   } catch (e) {
     await db.update(socialAccounts).set({ syncError: (e as Error).message.slice(0, 200), lastSyncAt: new Date() }).where(eq(socialAccounts.id, row.id));
@@ -267,7 +319,7 @@ export async function syncAccount(row: typeof socialAccounts.$inferSelect) {
 
 /** Tarefa diária: atualiza as contas conectadas há mais de 20 horas (até 200 por vez) */
 export async function syncAllDue() {
-  const due = await db.select().from(socialAccounts).where(and(eq(socialAccounts.verified, true), isNotNull(socialAccounts.accessToken),
+  const due = await db.select().from(socialAccounts).where(and(eq(socialAccounts.verified, true), or(isNotNull(socialAccounts.accessToken), eq(socialAccounts.platform, "TELEGRAM")),
     or(sql`${socialAccounts.lastSyncAt} is null`, lt(socialAccounts.lastSyncAt, new Date(Date.now() - 20 * 3600_000))))).limit(200);
   // 8 de cada vez, para caber no tempo da tarefa diária
   for (let i = 0; i < due.length; i += 8) await Promise.all(due.slice(i, i + 8).map(syncAccount));

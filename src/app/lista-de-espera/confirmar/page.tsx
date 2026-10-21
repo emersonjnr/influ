@@ -2,7 +2,7 @@ import Link from "next/link";
 import { HeroBackdrop } from "@/components/hero";
 import { confirm, launchDate, standing, REF_BOOST_DAYS, REF_JUMP } from "@/lib/waitlist";
 import { appUrl } from "@/lib/email";
-import { MIN_FOLLOWERS } from "@/lib/constants";
+import { MIN_MAIN_TEXT } from "@/lib/constants";
 import { Countdown, CopyLink } from "../countdown";
 
 export const metadata = { title: "Seu lugar na lista", robots: { index: false } };
@@ -34,7 +34,8 @@ export default async function Confirmar({ searchParams }: { searchParams: Promis
         <section className="panel flex flex-col gap-4 p-6" data-testid="standing">
           {s.below ? (
             <div className="rounded-xl bg-alert-soft p-4 text-sm text-ink-soft" data-testid="below-min">
-              Seu cadastro está guardado. No lançamento entram criadores a partir de <b>{MIN_FOLLOWERS.toLocaleString("pt-BR")} seguidores</b> somando as redes. Quando chegar lá, avisamos e você entra.
+              Você entra no lançamento como <b>🌱 Semente</b>: participa da comunidade, dos desafios das marcas e dos cupons de afiliado.
+              As parcerias pagas abrem quando você tiver <b>{MIN_MAIN_TEXT()}</b>, e a promoção é automática.
             </div>
           ) : (
             <div className="flex flex-wrap items-end gap-x-6 gap-y-2">

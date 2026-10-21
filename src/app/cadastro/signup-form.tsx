@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ActionForm, ChipGroup, SubmitButton } from "@/components/forms";
 import { signupAction } from "@/app/actions";
-import { NICHES, PLATFORMS, PLATFORM_LABEL, STATES, influencerTier, brandTier, TIER_INFO, compact } from "@/lib/constants";
+import { audienceField, isSeedBy, MIN_MAIN_NETWORK, MAIN_NETWORKS_TEXT, NICHES, PLATFORMS, PLATFORM_LABEL, STATES, influencerTier, brandTier, TIER_INFO, compact } from "@/lib/constants";
 
 export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRAND" | "AGENCY"; referral?: string }) {
   const [role, setRole] = useState(initial);
@@ -90,7 +90,7 @@ export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRA
             {Object.keys(nets).length > 0 && (
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {Object.keys(nets).map((p) => (
-                  <label key={p} className="field"><span className="text-xs">Seguidores no {PLATFORM_LABEL[p]}</span>
+                  <label key={p} className="field"><span className="text-xs">{audienceField(p)}</span>
                     <input className="input" name={`followers_${p}`} inputMode="numeric" required value={nets[p]}
                       onChange={(e) => setNets((n) => ({ ...n, [p]: e.target.value }))} />
                   </label>
@@ -128,7 +128,10 @@ export function SignupForm({ initial, referral }: { initial: "INFLUENCER" | "BRA
         </p>
       ) : (
       <p className="rounded-xl bg-bg px-3 py-2 text-sm text-ink-soft" aria-live="polite">
-        {role === "INFLUENCER" && Number(followers) > 0 && <>Total: <b>{compact(Number(followers))} seguidores</b>. </>}
+        {role === "INFLUENCER" && Number(followers) > 0 && <>Total: <b>{compact(Number(followers))}</b> somando as redes. </>}
+        {role === "INFLUENCER" && Number(followers) > 0 && isSeedBy(Object.entries(nets).map(([platform, v]) => ({ platform, followers: Number(v.replace(/\D/g, "")) || 0 }))) && (
+          <span className="mb-1 block font-semibold text-jade" data-testid="signup-seed">🌱 Você entra como Semente: as parcerias pagas abrem com {MIN_MAIN_NETWORK.toLocaleString("pt-BR")} em pelo menos uma rede principal ({MAIN_NETWORKS_TEXT}). A promoção é automática. </span>
+        )}
         Você entra no nível <b>{TIER_INFO[tier].label}</b> ({role === "INFLUENCER" ? TIER_INFO[tier].influencer : TIER_INFO[tier].brand})
         e vai conversar com {role === "INFLUENCER" ? "marcas" : "influenciadores"} desse nível e dos vizinhos.
       </p>

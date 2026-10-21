@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getCollab, canSeeGroup, collabMessagesOf } from "@/lib/collabs";
-import { brl, canInteract, compact, dateBR, PLATFORM_LABEL, STATUS_INFO } from "@/lib/constants";
+import { TIERS, brl, compact, dateBR, PLATFORM_LABEL, STATUS_INFO } from "@/lib/constants";
 import { Avatar, Medal, StatusPill } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -20,7 +20,7 @@ export default async function CollabPage({ params }: { params: Promise<{ id: str
   const inGroup = canSeeGroup(c, me);
   const myDeal = c.members.find((m) => m.influencerId === me.id);
   const msgs = inGroup ? await collabMessagesOf(c.id) : [];
-  const canApply = me.role === "INFLUENCER" && !myDeal && c.open && !c.full && !!me.influencer && canInteract(me.influencer.tier, c.tier);
+  const canApply = me.role === "INFLUENCER" && !myDeal && c.open && !c.full && !!me.influencer && !me.influencer.seed && TIERS.indexOf(me.influencer.tier) <= TIERS.indexOf(c.tier);
   const company = c.brand.brand?.companyName ?? c.brand.name;
 
   return (

@@ -89,6 +89,9 @@ export async function createDeal(input: {
   if (!influencer.influencer || !brand.brand) throw new DealError("Uma parceria precisa de uma marca e um influenciador.");
   if (!canInteract(influencer.influencer.tier, brand.brand.tier))
     throw new DealError("Os níveis são incompatíveis. A Influ conecta apenas níveis iguais ou vizinhos.");
+  // 🌱 Semente ainda não fecha parceria paga
+  const { assertNotSeed } = await import("./seed-level");
+  assertNotSeed(influencer.influencer, influencer.id === input.me.id);
   // menor de idade sem autorização do responsável ainda não negocia
   const { awaitingGuardian } = await import("./minors");
   if (awaitingGuardian(influencer)) throw new DealError(influencer.id === input.me.id

@@ -5,7 +5,7 @@ import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
 import { ChipGroup } from "@/components/forms";
 import { joinWaitlistAction } from "@/app/actions";
-import { NICHES, OFFER_FORMATS, PLATFORMS, PLATFORM_LABEL, STATES, STREAM_PLATFORMS, compact } from "@/lib/constants";
+import { audienceField, MAIN_NETWORKS, MAIN_NETWORKS_TEXT, NICHES, OFFER_FORMATS, PLATFORMS, PLATFORM_LABEL, STATES, STREAM_PLATFORMS, compact } from "@/lib/constants";
 
 type Kind = "INFLUENCER" | "BRAND";
 const BRAND_NETS = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "LINKEDIN", "FACEBOOK", "X"];
@@ -16,6 +16,9 @@ export function WaitlistForm({ initial, refCode, minFollowers }: { initial: Kind
   const [nets, setNets] = useState<Record<string, { handle: string; followers: string }>>({});
   const [birth, setBirth] = useState("");
   const total = Object.values(nets).reduce((a, n) => a + (Number(n.followers.replace(/\D/g, "")) || 0), 0);
+  // regra de entrada: 3.000 numa ÚNICA rede principal (a soma não vale)
+  const main = Object.entries(nets).filter(([p]) => MAIN_NETWORKS.includes(p)).map(([p, n]) => ({ p, f: Number(n.followers.replace(/\D/g, "")) || 0 })).sort((a, b) => b.f - a.f)[0];
+  const ok = (main?.f ?? 0) >= minFollowers;
   const age = (() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return null;
     const [y, m, d] = birth.split("-").map(Number), t = new Date();
@@ -30,7 +33,7 @@ export function WaitlistForm({ initial, refCode, minFollowers }: { initial: Kind
         <p className="text-4xl">📬</p>
         <h2 className="display text-2xl font-extrabold">Confira seu e-mail</h2>
         <p className="text-ink-soft">Enviamos um link para <b>{String(state.data?.email)}</b>. Clique nele para <b>confirmar seu lugar na fila</b> e pegar seu link de indicação: cada amigo que entrar pelo seu link faz você subir na fila.</p>
-        {below && <p className="rounded-xl bg-alert-soft p-3 text-sm text-ink-soft">Seu cadastro ficou guardado. Por enquanto a Influ abre para criadores a partir de <b>{minFollowers.toLocaleString("pt-BR")} seguidores</b> somando as redes. Continue crescendo: avisamos assim que você puder entrar.</p>}
+        {below && <p className="rounded-xl bg-jade-soft p-3 text-sm text-ink-soft">Você entra no lançamento como <b>🌱 Semente</b>: participa da comunidade, dos desafios das marcas e dos cupons de afiliado. As parcerias pagas abrem quando você tiver <b>{minFollowers.toLocaleString("pt-BR")} numa rede principal</b> ({MAIN_NETWORKS_TEXT}), e a promoção é automática.</p>}
         <p className="text-sm text-mute">Não chegou? Olhe a caixa de spam ou promoções.</p>
         <Link href={`/como-funciona?tipo=${kind === "BRAND" ? "marca" : "criador"}`} className="btn btn-ghost self-start">Enquanto isso, veja como a Influ funciona →</Link>
       </div>
@@ -115,14 +118,16 @@ export function WaitlistForm({ initial, refCode, minFollowers }: { initial: Kind
             <label className="field"><span className="text-xs">@ da conta</span>
               <input className="input" name={`handle_${p}`} placeholder="@perfil" required={kind === "INFLUENCER"} value={nets[p].handle} onChange={(e) => setNets((n) => ({ ...n, [p]: { ...n[p], handle: e.target.value } }))} />
             </label>
-            <label className="field"><span className="text-xs">Seguidores{kind === "BRAND" && " (opcional)"}</span>
+            <label className="field"><span className="text-xs">{audienceField(p).split(" no ")[0]}{kind === "BRAND" && " (opcional)"}</span>
               <input className="input" name={`followers_${p}`} inputMode="numeric" required={kind === "INFLUENCER"} value={nets[p].followers} onChange={(e) => setNets((n) => ({ ...n, [p]: { ...n[p], followers: e.target.value } }))} />
             </label>
           </div>
         ))}
         {kind === "INFLUENCER" && total > 0 && (
-          <p className={`rounded-xl px-3 py-2 text-sm ${total >= minFollowers ? "bg-jade-soft text-jade" : "bg-alert-soft text-ink-soft"}`} aria-live="polite" data-testid="followers-total">
-            Total: <b>{compact(total)} seguidores</b>. {total >= minFollowers ? "Você já atinge o mínimo para o lançamento ✓" : `No lançamento entram criadores a partir de ${minFollowers.toLocaleString("pt-BR")} seguidores. Seu cadastro fica guardado e avisamos quando você chegar lá.`}
+          <p className={`rounded-xl px-3 py-2 text-sm ${ok ? "bg-jade-soft text-jade" : "bg-alert-soft text-ink-soft"}`} aria-live="polite" data-testid="followers-total">
+            Público somando as redes: <b>{compact(total)}</b>.{" "}
+            {ok ? `Sua rede principal (${PLATFORM_LABEL[main!.p]}) já passa de ${minFollowers.toLocaleString("pt-BR")} ✓ Você entra pronto para fechar parcerias.`
+              : `Para fechar parcerias é preciso ${minFollowers.toLocaleString("pt-BR")} em pelo menos uma rede principal (${MAIN_NETWORKS_TEXT}); a soma não vale. Enquanto isso, você entra como 🌱 Semente e sobe sozinho quando chegar lá.`}
           </p>
         )}
       </fieldset>

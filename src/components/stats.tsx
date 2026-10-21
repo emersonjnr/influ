@@ -1,5 +1,5 @@
 // Estatísticas do perfil (Figma): seguidores por rede (barras) e faixa etária (rosca).
-import { AGE_BANDS, compact, PLATFORM_LABEL } from "@/lib/constants";
+import { audience, AGE_BANDS, compact, PLATFORM_LABEL } from "@/lib/constants";
 import { PlatformIcon } from "./cards";
 
 const AGE_COLORS = ["#00b2bd", "#f2295b", "#ffb800", "#7c3aed", "#ff6a13", "#13a35a"];
@@ -14,7 +14,7 @@ export function NetworkBars({ networks }: { networks: { platform: string; follow
           <span className="h-3 overflow-hidden rounded-full bg-bg">
             <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(4, (n.followers / max) * 100)}%` }} />
           </span>
-          <span className="text-right text-sm font-bold" title={PLATFORM_LABEL[n.platform]}>{compact(n.followers)}</span>
+          <span className="text-right text-sm font-bold" title={`${PLATFORM_LABEL[n.platform]}: ${audience(n.platform, n.followers)}`}>{compact(n.followers)}</span>
         </li>
       ))}
     </ul>

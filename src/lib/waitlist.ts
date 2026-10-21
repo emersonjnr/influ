@@ -4,7 +4,7 @@
 // 1. Criadores e marcas fazem o pré-cadastro (o máximo de informação possível) e confirmam o e-mail.
 // 2. Cada pessoa ganha um link de indicação: cada indicado que confirma o e-mail a faz subir
 //    10 posições na fila. Quem indicar alguém que vira conta ganha 7 dias de DESTAQUE grátis no lançamento.
-// 3. Criadores precisam de um mínimo de seguidores (MIN_FOLLOWERS). Abaixo disso o cadastro fica
+// 3. Criadores precisam de 3.000 numa rede principal (MIN_MAIN_NETWORK). Abaixo disso entram como 🌱 Semente no lançamento
 //    guardado ("te avisamos quando chegar lá"), mas não entra no lançamento.
 // 4. O admin faz a curadoria (o sistema marca os "recomendados") e, no dia, clica em "Ativar contas":
 //    cada aprovado vira uma conta de verdade, com perfil preenchido, e recebe o e-mail "defina sua senha".
@@ -19,7 +19,7 @@ import { DealError } from "./deals";
 import { appUrl, emailLayout, esc, sendEmail } from "./email";
 import { cleanText } from "./moderation";
 import { safeHttpUrl } from "./security";
-import { MIN_FOLLOWERS, NICHES, PLATFORMS, PLATFORM_LABEL, STATES, brandTier, influencerTier, brl } from "./constants";
+import { MIN_MAIN_NETWORK, MAIN_NETWORKS, isSeedBy, SOCIAL_URL, NICHES, PLATFORMS, PLATFORM_LABEL, STATES, brandTier, influencerTier, brl } from "./constants";
 import { ageFrom, checkGuardian, MIN_AGE, ADULT_AGE } from "./minors";
 import { TERMS_VERSION } from "./legal";
 
@@ -35,11 +35,6 @@ export function launchDate() {
   return new Date(`${v}T09:00:00-03:00`);
 }
 
-const SOCIAL_URL: Record<string, string> = {
-  INSTAGRAM: "https://instagram.com/", TIKTOK: "https://tiktok.com/@", YOUTUBE: "https://youtube.com/@", KWAI: "https://kwai.com/@",
-  X: "https://x.com/", TWITCH: "https://twitch.tv/", FACEBOOK: "https://facebook.com/", THREADS: "https://threads.net/@",
-  PINTEREST: "https://pinterest.com/", LINKEDIN: "https://linkedin.com/in/", SNAPCHAT: "https://snapchat.com/add/", KICK: "https://kick.com/",
-};
 export const socialUrl = (platform: string, handle: string) => (SOCIAL_URL[platform] ?? "https://") + handle.replace(/^@/, "");
 
 export type JoinInput = {
@@ -58,7 +53,8 @@ export function completeness(e: Pick<WaitlistEntry, "kind" | "phone" | "socials"
     : [!!e.phone, !!e.companyName, !!e.segment, !!e.monthlyBudget, !!e.website || e.socials.length > 0, (e.lookingFor ?? "").length > 5, (e.campaignIdea ?? "").length > 5];
   return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }
-export const belowMin = (e: Pick<WaitlistEntry, "kind" | "followers">) => e.kind === "INFLUENCER" && e.followers < MIN_FOLLOWERS;
+/** Criador sem 3.000 numa rede principal: entra como 🌱 Semente */
+export const belowMin = (e: Pick<WaitlistEntry, "kind" | "socials">) => e.kind === "INFLUENCER" && isSeedBy(e.socials);
 /** "Recomendado" para o lançamento: e-mail confirmado, mínimo atingido e perfil bem preenchido */
 export const recommended = (e: WaitlistEntry) => !!e.confirmedAt && !belowMin(e) && completeness(e) >= 60;
 
@@ -189,7 +185,8 @@ export async function stats() {
     count(*) filter (where confirmed_at is not null)::int as confirmed,
     count(*) filter (where kind = 'INFLUENCER' and confirmed_at is not null)::int as creators,
     count(*) filter (where kind = 'BRAND' and confirmed_at is not null)::int as brands,
-    count(*) filter (where kind = 'INFLUENCER' and followers < ${MIN_FOLLOWERS})::int as below,
+    count(*) filter (where kind = 'INFLUENCER' and not exists (select 1 from jsonb_array_elements(socials) x
+      where x->>'platform' = any(${`{${MAIN_NETWORKS.join(",")}}`}::text[]) and (x->>'followers')::int >= ${MIN_MAIN_NETWORK}))::int as below,
     count(*) filter (where status = 'APROVADO')::int as approved,
     count(*) filter (where status = 'ATIVADO')::int as activated,
     count(*) filter (where referred_by is not null and confirmed_at is not null)::int as referred
@@ -227,7 +224,6 @@ export async function activateApproved() {
 }
 
 async function activateOne(e: WaitlistEntry) {
-  if (belowMin(e)) throw new DealError(`abaixo do mínimo de ${MIN_FOLLOWERS} seguidores`);
   if (await db.query.users.findFirst({ where: eq(users.email, e.email) })) throw new DealError("e-mail já tem conta");
   const passwordHash = await bcrypt.hash(randomBytes(24).toString("hex"), 10); // ninguém sabe: a pessoa define pelo link
   const userId = await db.transaction(async (tx) => {
@@ -245,6 +241,7 @@ async function activateOne(e: WaitlistEntry) {
         niches: e.niches.length ? e.niches : ["lifestyle"], platforms, contentTypes: e.contentTypes.length ? e.contentTypes : ["Reels", "Stories"],
         followers: e.followers, engagementRate: 3, priceFrom: e.priceFrom ?? 10000, tier: influencerTier(e.followers),
         socialLinks: Object.fromEntries(e.socials.map((s) => [s.platform, socialUrl(s.platform, s.handle)])),
+        seed: isSeedBy(e.socials), // 🌱 sem 3.000 numa rede principal: começa como Semente
       });
       if (e.socials.length) await tx.insert(socialAccounts).values(e.socials.map((s) => ({ userId: u.id, platform: s.platform, handle: s.handle, url: socialUrl(s.platform, s.handle), followers: s.followers })))
         .onConflictDoNothing();
@@ -270,7 +267,9 @@ async function activateOne(e: WaitlistEntry) {
       paragraphs: [
         e.kind === "BRAND"
           ? `Criamos a conta da <b>${esc(e.companyName ?? e.name)}</b> com o que você preencheu na lista. Já dá para buscar criadores e abrir sua primeira campanha.`
-          : "Criamos seu perfil com o que você preencheu na lista. Já dá para ver as campanhas abertas e montar sua vitrine de serviços.",
+          : belowMin(e)
+            ? `Criamos seu perfil 🌱 Semente com o que você preencheu na lista. Você já participa da comunidade, dos desafios das marcas e dos cupons de afiliado. Quando tiver ${MIN_MAIN_NETWORK.toLocaleString("pt-BR")} numa rede principal, as parcerias pagas abrem sozinhas.`
+            : "Criamos seu perfil com o que você preencheu na lista. Já dá para ver as campanhas abertas e montar sua vitrine de serviços.",
         "Para entrar, é só criar sua senha no botão abaixo. O link vale 7 dias e só funciona uma vez.",
       ],
       cta: { label: "Criar minha senha e entrar", url: `${appUrl()}/redefinir-senha?token=${token}&boas-vindas=1` },

@@ -1,6 +1,7 @@
 // Card "Patrocinado": anúncio nativo, sempre identificado e com "por que estou vendo isto?".
 import Link from "next/link";
 import type { SponsoredItem } from "@/lib/sponsored";
+import { AvatarCover } from "./cards";
 
 const KIND: Record<SponsoredItem["kind"], string> = { CRIADOR: "Criador", MARCA: "Marca", CAMPANHA: "Campanha" };
 
@@ -25,7 +26,10 @@ export function SponsoredTile({ ad }: { ad: SponsoredItem }) {
       </div>
       <Link href={ad.href} className="group mt-2 flex flex-1 flex-col">
         <span className="relative block aspect-[4/3] overflow-hidden rounded-xl bg-brand-soft">
-          {ad.image ? <img src={ad.image} alt="" className="size-full object-cover" loading="lazy" /> : <span className="grid size-full place-items-center text-3xl font-bold text-brand-deep">{ad.title[0]}</span>}
+          {/* campanha com imagem mostra a imagem; o resto segue o padrão dos cards: degradê + círculo */}
+          {ad.kind === "CAMPANHA" && ad.image
+            ? <img src={ad.image} alt="" className="size-full object-cover" loading="lazy" />
+            : <span className="block size-full [&>div]:aspect-auto [&>div]:h-full"><AvatarCover name={ad.title} src={ad.kind === "CAMPANHA" ? null : ad.image} size={72} /></span>}
         </span>
         <span className="mt-2 text-[.7rem] font-bold uppercase text-mute">{KIND[ad.kind]}</span>
         <span className="line-clamp-2 text-[.95rem] font-semibold leading-snug group-hover:text-brand-deep">{ad.title}</span>

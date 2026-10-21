@@ -47,9 +47,11 @@ async function recordUse(couponId: string, amount: number, source: "MANUAL" | "A
   if (!Number.isFinite(amount) || amount < 100 || amount > 100_000_000) throw new DealError("Valor da venda inválido (mínimo R$ 1).");
   const [c] = await db.select().from(coupons).where(eq(coupons.id, couponId));
   if (!c || !c.active) throw new DealError("Cupom inativo.");
-  await db.insert(couponUses).values({ couponId, amount: Math.round(amount), source, note: note ? cleanText(note).slice(0, 120) : null });
-  await notify({ userId: c.influencerId, kind: "RECEBIDO", link: c.dealId ? `/parcerias/${c.dealId}` : "/painel", group: true,
-    title: `Seu cupom ${c.code} gerou vendas 🛍️`, body: `Última: ${brl(Math.round(amount))}` });
+  // cupom de afiliado: a venda já gera a comissão do criador (paga depois pela marca)
+  const commission = c.affiliateProgramId ? await (await import("./affiliates")).commissionFor(couponId, Math.round(amount)) : 0;
+  await db.insert(couponUses).values({ couponId, amount: Math.round(amount), source, note: note ? cleanText(note).slice(0, 120) : null, commission });
+  await notify({ userId: c.influencerId, kind: "RECEBIDO", link: c.dealId ? `/parcerias/${c.dealId}` : c.affiliateProgramId ? "/afiliados" : "/painel", group: true,
+    title: `Seu cupom ${c.code} gerou vendas 🛍️`, body: `Última: ${brl(Math.round(amount))}${commission ? ` · sua comissão: ${brl(commission)}` : ""}` });
 }
 
 export async function registerUseManual(me: CurrentUser, couponId: string, amount: number, note: string) {

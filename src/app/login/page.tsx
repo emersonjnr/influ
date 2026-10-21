@@ -36,6 +36,7 @@ export default function Login() {
             <p className="mt-1">influencer@influ.app — Lari, nível Bronze</p>
             <p>marca@influ.app — Padaria do Seu Zé, nível Bronze</p>
             <p>studiovittapilates@demo.influ.app — Studio Vitta, marca com plano Pro</p>
+            <p>semente@influ.app — Bia, criadora 🌱 Semente (menos de 3.000)</p>
             <p>agencia@influ.app — Vibe Talentos (agência)</p>
             <p>admin@influ.app — painel da plataforma</p>
           </div>

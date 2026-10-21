@@ -12,7 +12,7 @@ import { db, collabs, collabMessages, deals, users, influencerProfiles, brandPro
 import { DealError, createDeal } from "./deals";
 import { cleanText, scrubContact } from "./moderation";
 import { notify } from "./notify";
-import { canInteract, visibleTiers } from "./constants";
+import { TIERS, TIER_INFO, visibleTiers } from "./constants";
 import type { CurrentUser } from "./auth";
 import type { Tier } from "@/db/schema";
 
@@ -56,7 +56,10 @@ export async function applyToCollab(me: CurrentUser, collabId: string, message: 
   if (!c || !c.open) throw new DealError("Collab encerrada.");
   if (c.full) throw new DealError("Todas as vagas já foram preenchidas.");
   if (c.members.some((m) => m.influencerId === me.id)) throw new DealError("Você já está nesta collab.");
-  if (!canInteract(me.influencer.tier, c.tier)) throw new DealError("Os níveis são incompatíveis.");
+  const { assertNotSeed } = await import("./seed-level");
+  assertNotSeed(me.influencer, true);
+  // vagas em grupo: a marca chama criadores do nível dela para baixo
+  if (TIERS.indexOf(me.influencer.tier) > TIERS.indexOf(c.tier)) throw new DealError(`Este evento é para criadores até o nível ${TIER_INFO[c.tier].label}.`);
   // cada vaga vira uma parceria normal (contrato, depósito e pagamento individuais)
   const deal = await createDeal({
     me, otherUserId: c.brandId, collabId: c.id, title: `${c.title} (collab)`, platform: c.platform, amount: c.amountPerSlot,
@@ -91,12 +94,13 @@ export async function closeCollab(me: CurrentUser, collabId: string) {
 }
 
 /** Collabs abertas para a vitrine (níveis compatíveis), com vagas restantes */
-export async function listOpenCollabs(viewerTier: Tier | null, limit = 12, brandId?: string) {
+/** creator=true: o criador só vê eventos de marcas do nível dele ou acima (a marca chama do nível dela para baixo) */
+export async function listOpenCollabs(viewerTier: Tier | null, limit = 12, brandId?: string, creator = false) {
   const rows = await db.select({
     c: collabs, company: brandProfiles.companyName, avatar: users.avatarUrl, brandCity: users.city,
     taken: sql<number>`(select count(*)::int from ${deals} where ${deals.collabId} = ${collabs.id} and ${deals.contractHash} is not null and ${deals.status} <> 'CANCELADA')`,
   }).from(collabs).innerJoin(users, eq(users.id, collabs.brandId)).innerJoin(brandProfiles, eq(brandProfiles.userId, users.id))
-    .where(and(eq(collabs.open, true), visibleUser(), viewerTier ? inArray(collabs.tier, visibleTiers(viewerTier)) : undefined, brandId ? eq(collabs.brandId, brandId) : undefined))
+    .where(and(eq(collabs.open, true), visibleUser(), viewerTier ? inArray(collabs.tier, creator ? TIERS.slice(TIERS.indexOf(viewerTier)) : visibleTiers(viewerTier)) : undefined, brandId ? eq(collabs.brandId, brandId) : undefined))
     .orderBy(desc(collabs.createdAt)).limit(limit);
   return rows.map((r) => ({ ...r.c, company: r.company, avatar: r.avatar, city: r.c.city ?? r.brandCity, left: Math.max(0, r.c.slots - r.taken) })).filter((r) => r.left > 0);
 }

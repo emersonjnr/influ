@@ -120,6 +120,13 @@
       "when": 1792366153613,
       "tag": "0016_lista_de_espera",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792527782090,
+      "tag": "0017_semente_desafios_afiliados",
+      "breakpoints": true
     }
   ]
 }

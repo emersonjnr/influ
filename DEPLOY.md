@@ -355,7 +355,7 @@ Nada para configurar: tudo funciona com o que já está na Vercel.
 Antes (pré-lançamento), na Vercel → Environment Variables:
 - `WAITLIST_MODE` = `1`
 - `LAUNCH_DATE` = a data, ex.: `2026-11-02`
-- `MIN_FOLLOWERS` = `1000` (ou o que decidir)
+- `MIN_MAIN_NETWORK` = `3000` (mínimo numa única rede principal; abaixo disso a conta entra como 🌱 Semente)
 Depois: Redeploy. A home passa a levar para `/lista-de-espera` e o cadastro direto fica fechado. Crie sua conta de admin pelo seed de produção ou direto no banco.
 
 Durante: em **Admin → Lista de espera**, confira as redes (clique no @), aprove os recomendados e faça anotações.
@@ -365,6 +365,22 @@ No dia:
 2. **Ativar contas** (digite ATIVAR). Cada aprovado recebe o e-mail para criar a senha.
 3. Mude `WAITLIST_MODE` para `0` e faça Redeploy: o cadastro normal abre.
 4. Alguns dias depois, **Encerrar a lista** (digite APAGAR LISTA).
+
+## 8.11 Facebook, Discord e Telegram (opcionais)
+- **Facebook** (seguidores da Página):
+  - Em developers.facebook.com, use o mesmo app da Meta, produto **Login do Facebook**.
+  - Redirect: `https://SEU-SITE/api/social/callback/facebook`.
+  - Permissões `pages_show_list` e `pages_read_engagement` (passam pela revisão da Meta).
+  - Na Vercel: `FACEBOOK_APP_ID` e `FACEBOOK_APP_SECRET`.
+- **Discord:**
+  - Em discord.com/developers/applications → New Application → OAuth2.
+  - Redirect: `https://SEU-SITE/api/social/callback/discord`.
+  - Copie o Client ID e o Client Secret para `DISCORD_CLIENT_ID` e `DISCORD_CLIENT_SECRET`. Não tem revisão.
+- **Telegram:**
+  - No Telegram, fale com **@BotFather** → `/newbot` → escolha um nome (ex.: InfluVerificaBot).
+  - Na Vercel: `TELEGRAM_BOT_TOKEN` (o token que ele mandar) e `TELEGRAM_BOT_USERNAME` (o @ do robô, sem @).
+  - O criador adiciona o robô como admin do canal, e o robô só lê o número de inscritos.
+- **Kick:** a API oficial não devolve seguidores, então o Kick entra pela **verificação por print** (Admin → Conferência de redes).
 
 ## 9. Seu dia a dia depois disso
 

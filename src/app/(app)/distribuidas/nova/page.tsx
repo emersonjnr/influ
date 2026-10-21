@@ -24,7 +24,7 @@ export default async function NovaDistribuida() {
         </div>
       ) : (
         <DistributedForm balance={me.balance} city={me.city ?? "minha cidade"} state={me.state ?? "meu estado"}
-          products={await listProducts(me.brand.id, true)} terms={termsPreview({ company: me.brand.companyName, name: me.name, email: me.email })} />
+          products={await listProducts(me.brand.id, true)} terms={termsPreview({ company: me.brand.companyName, name: me.name, email: me.email })} brandTier={me.brand.tier} />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 // CAMPANHAS COM VÁRIAS VAGAS — uma porta só para os dois jeitos de trabalhar com muitos criadores:
 //  🎉 EVENTO EM GRUPO  (lib/collabs.ts): data marcada, até 20 criadores, chat do grupo, cada um com o próprio contrato.
-//  📣 DIVULGAÇÃO EM ESCALA (lib/distributed.ts): dezenas a centenas de criadores, uma verba só, qualquer nível.
+//  📣 DIVULGAÇÃO EM ESCALA (lib/distributed.ts): dezenas a centenas de criadores, uma verba só, criadores do nível da marca para baixo.
 // A marca escolhe pela INTENÇÃO; o criador vê tudo junto em "Vagas abertas".
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
@@ -35,11 +35,13 @@ const VAGA_TYPES = {
 export default async function Vagas() {
   const me = await requireUser();
   if (me.role === "INFLUENCER") {
-    const [dist, evts] = await Promise.all([openForCreator(me, 60), listOpenCollabs(userTier(me), 60)]);
+    const seed = !!me.influencer?.seed;
+    const [dist, evts] = seed ? [[], []] : await Promise.all([openForCreator(me, 60), listOpenCollabs(userTier(me), 60, undefined, true)]);
     return (
       <div>
         <PageTitle title="Vagas abertas" sub="Campanhas com várias vagas para o seu perfil. 📣 Vaga paga: o dinheiro já está depositado, entrou e produziu. 🎉 Evento em grupo: uma ação com data, combinada com outros criadores." />
-        {!dist.length && !evts.length && <p className="panel p-8 text-center text-mute">Nenhuma vaga aberta para o seu perfil agora. Novas aparecem aqui e no seu Início.</p>}
+        {seed && <p className="panel mb-6 p-5 text-sm text-ink-soft" data-testid="vagas-seed">🌱 As vagas pagas abrem quando você sair do nível Semente. Enquanto isso, participe dos <Link href="/desafios" className="font-semibold text-plum underline">🏆 desafios das marcas</Link> e pegue um <Link href="/afiliados" className="font-semibold text-plum underline">🔗 cupom de afiliado</Link>.</p>}
+        {!seed && !dist.length && !evts.length && <p className="panel p-8 text-center text-mute">Nenhuma vaga aberta para o seu perfil agora. Novas aparecem aqui e no seu Início.</p>}
         {dist.length > 0 && (
           <section className="mb-8">
             <h2 className="mb-3 text-lg font-bold">📣 Vagas pagas <span className="font-normal text-mute">· divulgação em escala</span></h2>

@@ -39,6 +39,7 @@ npm run dev                      # abre em http://localhost:3000 e recarrega ao 
 |---|---|
 | `marca@influ.app` | José, dono da **Padaria do Seu Zé** (Bronze, Joinville) |
 | `influencer@influ.app` | **Lari Monteiro**, 8 mil seguidores (Bronze, Joinville) |
+| `semente@influ.app` | **Bia Rocha**, 🌱 Semente: 1.900 no Instagram (ainda não chegou a 3.000 numa rede) |
 | `agencia@influ.app` | **Vibe Talentos**, agência com 12 influenciadores no time (código `AG-VIBE26`) |
 | `admin@influ.app` | Equipe Influ — painel com métricas, gráficos e disputas |
 
@@ -477,12 +478,43 @@ Decidir com o contador.
 
 - Página pública **`/lista-de-espera`** (criador ou marca). Parte obrigatória curta + parte "quanto mais completo, melhor" (redes com @ e seguidores, nichos, preço, permuta, verba, ideia de campanha...). Marcas também informam suas redes (opcional). Menores informam o responsável.
 - Confirmação por e-mail → **`/lista-de-espera/confirmar`** mostra a posição na fila, a contagem regressiva e o **link de indicação**: cada indicado que confirma faz a pessoa subir 10 posições; se um indicado virar conta, quem indicou ganha **7 dias de destaque grátis** na ativação.
-- **Mínimo de seguidores** para criadores (`MIN_FOLLOWERS`, padrão 1.000 somando as redes). Quem está abaixo fica guardado com aviso honesto, mas não é ativado. A mesma regra vale no cadastro normal.
+- **Rede principal:** para fechar parcerias, o criador precisa de **3.000 numa única rede principal** (`MIN_MAIN_NETWORK`). Quem está abaixo é ativado como **🌱 Semente** (veja 5.32).
 - **Admin → Lista de espera** (`/admin/lista`): números, cidades e nichos, filtros, links clicáveis para conferir as redes, ⭐ recomendados (e-mail confirmado + mínimo + 60% do perfil), aprovação em lote, anotações e **CSV**.
 - **🚀 Ativar contas**: cria a conta de cada aprovado com perfil e redes já preenchidos e manda "Sua conta está pronta, crie sua senha" (link de 7 dias). Os Termos aceitos no pré-cadastro já valem. Ninguém recebe senha por e-mail.
 - **🗑 Encerrar a lista**: depois do lançamento, apaga todos os pré-cadastros (as contas ativadas continuam).
 - **`/como-funciona`**: demonstração pública passo a passo (criador e marca) com telas de exemplo, sem precisar de conta.
-- Variáveis: `WAITLIST_MODE=1` (home leva para a lista e o cadastro fecha), `LAUNCH_DATE=AAAA-MM-DD`, `MIN_FOLLOWERS`.
+- Variáveis: `WAITLIST_MODE=1` (home leva para a lista e o cadastro fecha), `LAUNCH_DATE=AAAA-MM-DD`, `MIN_MAIN_NETWORK`.
+
+## 5.32 🌱 Semente, desafios, afiliados e verificação por print
+
+- **Rede principal (entrada):** o criador precisa de **3.000 numa única rede principal**: Instagram, TikTok, YouTube, Twitch, Kwai ou Kick (`MIN_MAIN_NETWORK`). A soma de redes pequenas não vale. O **nível** (Bronze, Prata...) continua pela soma de todas as redes.
+- **🌱 Semente:** quem ainda não chegou entra mesmo assim.
+  - **O que faz:** feed, hype, indicação, **desafios** e **afiliados**.
+  - **O que ainda não faz:** parceria paga, serviços, busca das marcas e destaque pago.
+  - **No painel:** barra de progresso ("faltam X no Instagram").
+  - **Promoção automática:** acontece quando a rede principal passa de 3.000, com aviso.
+  - **Regra mais rígida (opcional):** `REQUIRE_VERIFIED_MAIN=1` faz valer só rede conectada ou conferida.
+- **🏆 Desafios abertos** (`/desafios`):
+  - A marca lança o desafio: regras, prêmio opcional e prazo. Limite de 2 desafios no ar no Grátis e 10 no Pro.
+  - Qualquer criador posta e envia o link, até 3 por semana.
+  - A marca escolhe os **destaques**, que viram selo no perfil. Não há contrato nem pagamento.
+- **🔗 Afiliados** (`/afiliados`):
+  - A marca abre um programa: o cliente ganha X e o criador ganha Y% de cada venda.
+  - O criador pega o próprio cupom.
+  - Cada venda registrada (no balcão ou pela API da loja) gera a comissão.
+  - "Pagar comissões" tira o valor da carteira da marca e credita os criadores. A Influ fica com a taxa (`PLATFORM_FEE_PERCENT`).
+- **Verificação por print:**
+  - Vale para as redes sem conexão oficial: Kwai, Kick, X, Snapchat e LinkedIn.
+  - O criador sobe um print do perfil e o admin confere em **Admin → Conferência de redes**.
+  - Aprovado, a rede ganha o selo "✓ conferido".
+  - Se o número ou o @ mudar, o selo some.
+- **Novas conexões:**
+  - **Facebook:** seguidores da maior Página.
+  - **Discord:** membros dos servidores de que a pessoa é dona.
+  - **Telegram:** o robô vira admin do canal e lê os inscritos.
+  - **YouTube com inscritos ocultos:** mostra um aviso em vez de 0.
+- **Nome certo do público:** inscritos (YouTube, Telegram), membros (Discord), seguidores (demais).
+- **Vagas (evento em grupo e divulgação em escala):** a marca só chama criadores do **nível dela para baixo**.
 
 ## 6. Roteiro de demo para investidor (5 minutos)
 

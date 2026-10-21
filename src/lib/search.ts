@@ -19,7 +19,7 @@ export type Filters = {
 export async function searchInfluencers(f: Filters, viewerTier: Tier | null, target: MatchTarget, sort: string) {
   const allowed = viewerTier ? visibleTiers(viewerTier) : undefined;
   const tiers = f.tiers?.length ? f.tiers.filter((t) => !allowed || allowed.includes(t)) : allowed;
-  const where: SQL[] = [visibleUser()];
+  const where: SQL[] = [visibleUser(), eq(influencerProfiles.seed, false)]; // 🌱 Sementes não aparecem na busca das marcas
   if (tiers) where.push(inArray(influencerProfiles.tier, tiers.length ? tiers : ["__nenhum__" as Tier]));
   if (f.niches?.length) where.push(arrayOverlaps(influencerProfiles.niches, f.niches));
   if (f.platforms?.length) where.push(arrayOverlaps(influencerProfiles.platforms, f.platforms));

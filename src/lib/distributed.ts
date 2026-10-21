@@ -32,7 +32,8 @@ import { planLimits } from "./plans";
 import { isMinor } from "./minors";
 import { visibleUser } from "./visible";
 import { ownProductIds, productsByIds, productLine } from "./products";
-import { AUTO_RELEASE_DAYS, FEE_PERCENT, MIN_DEAL_FEE, PLATFORM_LABEL, TIERS, TIER_INFO, brl, dateBR, platformFee } from "./constants";
+import { SEED_BLOCK } from "./seed-level";
+import { AUTO_RELEASE_DAYS, FEE_PERCENT, MIN_DEAL_FEE, PLATFORM_LABEL, TIERS, TIER_INFO, tiersUpTo, brl, dateBR, platformFee } from "./constants";
 
 export const DIST_LIMITS = { minSlots: 3, maxSlots: 500, minPerSlot: 5000, maxDeadline: 60 };
 const LIVE = ["EM_EXECUCAO", "ENTREGUE", "DISPUTA", "CONCLUIDA"] as const;
@@ -87,6 +88,8 @@ export async function createDistributed(me: CurrentUser, f: DistInput, meta: str
   if (!f.platforms.length) throw new DealError("Escolha pelo menos uma rede.");
   const tiers = f.targetTiers.filter((t) => (TIERS as string[]).includes(t));
   if (!tiers.length) throw new DealError("Escolha os níveis de criador que podem entrar.");
+  const allowed = tiersUpTo(me.brand.tier);
+  if (tiers.some((t) => !allowed.includes(t as Tier))) throw new DealError(`Sua marca é nível ${TIER_INFO[me.brand.tier].label}: dá para chamar criadores ${allowed.map((t) => TIER_INFO[t].label).join(", ")}.`);
   if (!(f.slots >= DIST_LIMITS.minSlots && f.slots <= DIST_LIMITS.maxSlots)) throw new DealError(`De ${DIST_LIMITS.minSlots} a ${DIST_LIMITS.maxSlots} vagas.`);
   if (f.amountPerSlot < DIST_LIMITS.minPerSlot) throw new DealError(`Valor mínimo de ${brl(DIST_LIMITS.minPerSlot)} por criador.`);
   const deadlineDays = Math.max(3, Math.min(DIST_LIMITS.maxDeadline, Math.round(f.deadlineDays) || 10));
@@ -145,8 +148,9 @@ export async function getDistributed(id: string) {
 export type DistFull = NonNullable<Awaited<ReturnType<typeof getDistributed>>>;
 
 /** Pode entrar? Devolve o motivo quando não pode (para mostrar na tela) */
-export function eligibility(dc: DistributedCampaign, me: { role: string; birthDate: string | null; city: string | null; state: string | null; influencer?: { tier: Tier } | null }) {
+export function eligibility(dc: DistributedCampaign, me: { role: string; birthDate: string | null; city: string | null; state: string | null; influencer?: { tier: Tier; seed?: boolean } | null }) {
   if (me.role !== "INFLUENCER" || !me.influencer) return "Só criadores de conteúdo entram em campanhas distribuídas.";
+  if (me.influencer.seed) return SEED_BLOCK();
   if (!dc.open) return "Esta campanha foi encerrada.";
   if (isMinor(me)) return "Nesta versão, campanhas distribuídas são só para maiores de 18 anos. Campanhas normais seguem liberadas com o seu responsável.";
   if (!dc.targetTiers.includes(me.influencer.tier)) return `Esta campanha é para criadores ${dc.targetTiers.map((t) => TIER_INFO[t as Tier].label).join(", ")}.`;

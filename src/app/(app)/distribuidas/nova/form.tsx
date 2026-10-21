@@ -6,9 +6,11 @@ import { AiTextArea } from "@/components/ai-text";
 import { ImageInput } from "@/components/image-input";
 import { ProductPicker, type PickerProduct } from "@/components/product-picker";
 import { createDistributedAction } from "@/app/actions";
-import { NICHES, PLATFORMS, PLATFORM_LABEL, TIERS, TIER_INFO, brl, platformFee } from "@/lib/constants";
+import { NICHES, PLATFORMS, PLATFORM_LABEL, TIERS, TIER_INFO, brl, platformFee, tiersUpTo } from "@/lib/constants";
+import type { Tier } from "@/db/schema";
 
-export function DistributedForm({ balance, city, state, products, terms }: { balance: number; city: string; state: string; products: PickerProduct[]; terms: string }) {
+export function DistributedForm({ balance, city, state, products, terms, brandTier }: { balance: number; city: string; state: string; products: PickerProduct[]; terms: string; brandTier: Tier }) {
+  const allowed = tiersUpTo(brandTier);
   const [slots, setSlots] = useState("20");
   const [per, setPer] = useState("150");
   const n = Math.max(0, Math.round(Number(slots) || 0));
@@ -34,12 +36,12 @@ export function DistributedForm({ balance, city, state, products, terms }: { bal
         <h2 className="display text-lg font-bold">2. Quem pode entrar</h2>
         <fieldset>
           <legend className="mb-1 text-sm font-semibold">Níveis de criador</legend>
-          <p className="mb-2 text-xs text-mute">Aqui vale qualquer nível, inclusive os pequenos: é o criador que escolhe entrar na sua oferta.</p>
+          <p className="mb-2 text-xs text-mute" data-testid="tier-rule">Sua marca é nível <b>{TIER_INFO[brandTier].label}</b>: você chama criadores do seu nível para baixo. Níveis acima ficam para marcas maiores.</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {TIERS.map((t) => (
-              <label key={t} className="flex items-start gap-2 rounded-xl border border-line p-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
-                <input type="checkbox" name="targetTiers" value={t} defaultChecked={t === "BRONZE" || t === "PRATA"} className="mt-0.5 accent-brand" />
-                <span><b>{TIER_INFO[t].label}</b><span className="block text-xs text-mute">{TIER_INFO[t].influencer}</span></span>
+              <label key={t} className={`flex items-start gap-2 rounded-xl border border-line p-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft ${allowed.includes(t) ? "" : "cursor-not-allowed opacity-50"}`}>
+                <input type="checkbox" name="targetTiers" value={t} defaultChecked={allowed.includes(t)} disabled={!allowed.includes(t)} className="mt-0.5 accent-brand" />
+                <span><b>{TIER_INFO[t].label}</b>{!allowed.includes(t) && " 🔒"}<span className="block text-xs text-mute">{TIER_INFO[t].influencer}</span></span>
               </label>
             ))}
           </div>

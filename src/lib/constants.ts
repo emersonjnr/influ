@@ -33,14 +33,39 @@ export function visibleTiers(tier: Tier): Tier[] {
   const i = TIERS.indexOf(tier);
   return TIERS.filter((_, j) => Math.abs(i - j) <= 1);
 }
+/** Campanhas com várias vagas: a marca só chama criadores do nível DELA PARA BAIXO
+ *  (marca Bronze não abre vaga para criador Ouro/Diamante). */
+export function tiersUpTo(tier: Tier): Tier[] {
+  return TIERS.slice(0, TIERS.indexOf(tier) + 1);
+}
 export function canInteract(a: Tier, b: Tier) {
   return visibleTiers(a).includes(b);
 }
 
-export const PLATFORMS = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "KWAI", "X", "FACEBOOK", "THREADS", "PINTEREST", "LINKEDIN", "SNAPCHAT", "TWITCH", "KICK"] as const;
+export const PLATFORMS = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "KWAI", "X", "FACEBOOK", "THREADS", "PINTEREST", "LINKEDIN", "SNAPCHAT", "TWITCH", "KICK", "DISCORD", "TELEGRAM"] as const;
 export const PLATFORM_LABEL: Record<string, string> = {
   INSTAGRAM: "Instagram", TIKTOK: "TikTok", YOUTUBE: "YouTube", KWAI: "Kwai", X: "X/Twitter", TWITCH: "Twitch",
   FACEBOOK: "Facebook", THREADS: "Threads", PINTEREST: "Pinterest", LINKEDIN: "LinkedIn", SNAPCHAT: "Snapchat", KICK: "Kick",
+  DISCORD: "Discord", TELEGRAM: "Telegram",
+};
+
+/** Como cada rede chama o público: inscritos no YouTube, membros no Discord... */
+export const AUDIENCE_LABEL: Record<string, [string, string]> = {
+  YOUTUBE: ["inscrito", "inscritos"], TELEGRAM: ["inscrito", "inscritos"], DISCORD: ["membro", "membros"], LINKEDIN: ["seguidor", "seguidores"],
+};
+export const audienceWord = (platform: string, n = 2) => (AUDIENCE_LABEL[platform] ?? ["seguidor", "seguidores"])[n === 1 ? 0 : 1];
+/** "12 mil inscritos" / "1 membro" */
+export const audience = (platform: string, n: number) => `${compact(n)} ${audienceWord(platform, n)}`;
+/** Rótulo do campo: "Inscritos no YouTube", "Membros no Discord" */
+export const audienceField = (platform: string) => { const w = audienceWord(platform); return `${w[0].toUpperCase()}${w.slice(1)} no ${PLATFORM_LABEL[platform] ?? platform}`; };
+
+/** Endereço público de cada rede a partir do @ */
+export const SOCIAL_URL: Record<string, string> = {
+  INSTAGRAM: "https://instagram.com/", TIKTOK: "https://tiktok.com/@", YOUTUBE: "https://youtube.com/@",
+  KWAI: "https://kwai.com/@", X: "https://x.com/", TWITCH: "https://twitch.tv/",
+  FACEBOOK: "https://facebook.com/", THREADS: "https://threads.net/@", PINTEREST: "https://pinterest.com/",
+  LINKEDIN: "https://linkedin.com/in/", SNAPCHAT: "https://snapchat.com/add/", KICK: "https://kick.com/",
+  DISCORD: "https://discord.gg/", TELEGRAM: "https://t.me/",
 };
 /** Plataformas de lives/streaming (aparecem agrupadas para quem faz transmissão) */
 export const STREAM_PLATFORMS = ["TWITCH", "KICK", "YOUTUBE"] as const;
@@ -181,5 +206,18 @@ export function nowLocalInput(plusMinutes = 0) {
   return d.toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo", hour12: false }).slice(0, 16).replace(" ", "T");
 }
 
-/** Mínimo de seguidores (somando as redes) para um criador entrar na Influ. Mude aqui ou com MIN_FOLLOWERS. */
-export const MIN_FOLLOWERS = Number(process.env.MIN_FOLLOWERS ?? 1000);
+// ============================================================
+// ENTRADA DO CRIADOR: "rede principal"
+// Para fechar parcerias, o criador precisa de MIN_MAIN_NETWORK (3.000) numa ÚNICA rede principal.
+// Somar redes pequenas não vale (100 em 12 redes não entra). Quem ainda não chegou é 🌱 Semente.
+// O nível (Bronze, Prata...) continua pela soma de todas as redes.
+// ============================================================
+export const MAIN_NETWORKS = ["INSTAGRAM", "TIKTOK", "YOUTUBE", "TWITCH", "KWAI", "KICK"];
+export const MIN_MAIN_NETWORK = Number(process.env.MIN_MAIN_NETWORK ?? 3000);
+/** Maior rede principal de uma lista de redes */
+export function mainNetwork(nets: { platform: string; followers: number }[]) {
+  return nets.filter((n) => MAIN_NETWORKS.includes(n.platform)).sort((a, b) => b.followers - a.followers)[0] ?? null;
+}
+export const isSeedBy = (nets: { platform: string; followers: number }[]) => (mainNetwork(nets)?.followers ?? 0) < MIN_MAIN_NETWORK;
+export const MAIN_NETWORKS_TEXT = "Instagram, TikTok, YouTube, Twitch, Kwai ou Kick";
+export const MIN_MAIN_TEXT = () => `${MIN_MAIN_NETWORK.toLocaleString("pt-BR")} em pelo menos uma rede principal (${MAIN_NETWORKS_TEXT})`;

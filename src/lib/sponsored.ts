@@ -46,7 +46,7 @@ export async function pickSponsored(viewer: { id: string; role: string; tier: Ti
     const ids = pool.filter((b) => b.kind === "PERFIL").map((b) => b.userId);
     if (!ids.length) return [];
     const rows = await db.select({ u: users, p: influencerProfiles }).from(users).innerJoin(influencerProfiles, eq(influencerProfiles.userId, users.id))
-      .where(and(inArray(users.id, ids), visibleUser(), inArray(influencerProfiles.tier, tiers)));
+      .where(and(inArray(users.id, ids), visibleUser(), eq(influencerProfiles.seed, false), inArray(influencerProfiles.tier, tiers)));
     for (const { u, p } of rows) {
       const b = pool.find((x) => x.kind === "PERFIL" && x.userId === u.id)!;
       out.push({ boostId: b.id, kind: "CRIADOR", href: `/influenciadores/${u.id}?d=${b.id}`, title: u.name, image: u.avatarUrl,

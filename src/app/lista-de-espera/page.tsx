@@ -3,7 +3,7 @@ import { HeroBackdrop } from "@/components/hero";
 import { WaitlistForm } from "./form";
 import { Countdown } from "./countdown";
 import { byCode, launchDate } from "@/lib/waitlist";
-import { MIN_FOLLOWERS } from "@/lib/constants";
+import { MIN_MAIN_NETWORK } from "@/lib/constants";
 
 export const metadata = { title: "Lista de espera", description: "Garanta seu lugar na Influ antes do lançamento: sua conta é criada automaticamente no dia." };
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export default async function ListaDeEspera({ searchParams }: { searchParams: Pr
         </div>
       </HeroBackdrop>
       <div className="relative z-10 mx-auto -mt-16 flex max-w-2xl flex-col gap-5 px-4 pb-12">
-        <WaitlistForm initial={tipo === "marca" ? "BRAND" : "INFLUENCER"} refCode={referrer?.refCode} minFollowers={MIN_FOLLOWERS} />
+        <WaitlistForm initial={tipo === "marca" ? "BRAND" : "INFLUENCER"} refCode={referrer?.refCode} minFollowers={MIN_MAIN_NETWORK} />
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[["1️⃣", "Pré-cadastro", "Leva 2 minutos. Quanto mais completo, mais prioridade na curadoria."],
             ["2️⃣", "Confirme e indique", "Cada amigo que confirmar pelo seu link faz você subir 10 posições. Quem indicar ganha 7 dias de destaque grátis."],

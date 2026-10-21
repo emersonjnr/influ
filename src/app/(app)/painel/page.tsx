@@ -26,6 +26,10 @@ import { TrendingRail } from "@/components/plan-ui";
 import { WhoSaved } from "@/components/who-saved";
 import { openForCreator } from "@/lib/distributed";
 import { DistCard } from "@/components/dist-card";
+import { listOpenChallenges } from "@/lib/challenges";
+import { seedProgress } from "@/lib/seed-level";
+import { ChallengeCard, SeedProgress } from "@/components/seed";
+import { socialAccounts } from "@/db";
 
 export const metadata = { title: "Início" };
 
@@ -53,7 +57,10 @@ export default async function Inicio() {
   // influenciador: marcas e campanhas da cidade/estado dele (para os menores, isso vem primeiro)
   const near = !isBrand ? await listNearby(tier, me.city, me.state) : null;
   const small = !isBrand && (tier === "BRONZE" || tier === "PRATA");
-  const collabsOpen = !isBrand ? await listOpenCollabs(tier, 10) : [];
+  const seed = !!me.influencer?.seed; // 🌱 ainda sem 3.000 numa rede principal
+  const collabsOpen = !isBrand && !seed ? await listOpenCollabs(tier, 10, undefined, true) : [];
+  const challengesOpen = await listOpenChallenges(10);
+  const progress = seed ? seedProgress(await db.select({ platform: socialAccounts.platform, followers: socialAccounts.followers }).from(socialAccounts).where(eq(socialAccounts.userId, me.id))) : null;
   const distOpen = !isBrand ? await openForCreator(me, 10) : [];
   const nearSection = near && (near.campaigns.length > 0 || near.brands.length > 0) && (
     <section>
@@ -88,6 +95,7 @@ export default async function Inicio() {
     <div className="flex flex-col gap-12">
       {/* primeiros passos (conta nova): some sozinho quando tudo estiver feito */}
       {ob && <OnboardingCard data={ob} name={me.name} />}
+      {progress && <SeedProgress p={progress} />}
       {/* pendências: o que está esperando você */}
       {todo.length > 0 && (
         <section aria-label="Esperando por você" className="-mx-4 overflow-x-auto px-4">
@@ -121,6 +129,19 @@ export default async function Inicio() {
             {collabsOpen.map((c) => <CollabCard key={c.id} c={c} />)}
           </div>
         </section>
+      )}
+      {/* 🏆 desafios abertos: qualquer criador participa (inclusive Sementes); a marca lança o dela */}
+      {!isBrand && challengesOpen.length > 0 && (
+        <section>
+          <SectionHead title="🏆 Desafios das marcas" sub="Sem contrato: poste, envie o link e concorra aos destaques e prêmios" href="/desafios" />
+          <div className="rail">{challengesOpen.map((r) => <ChallengeCard key={r.c.id} c={{ ...r.c, company: r.company, brandAvatar: r.brandAvatar, entries: r.entries }} />)}</div>
+        </section>
+      )}
+      {isBrand && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="brand-growth">
+          <Link href="/desafios/novo" className="rounded-[20px] border border-line bg-white p-4 hover:ring-2 hover:ring-brand"><b className="display block text-lg">🏆 Lançar um desafio</b><span className="text-sm text-mute">Criadores de todos os tamanhos postam sobre a sua marca. Sem contrato e sem custo; você escolhe os destaques.</span></Link>
+          <Link href="/afiliados" className="rounded-[20px] border border-line bg-white p-4 hover:ring-2 hover:ring-brand"><b className="display block text-lg">🔗 Programa de afiliados</b><span className="text-sm text-mute">Cada criador divulga o próprio cupom. Você só paga comissão quando vende.</span></Link>
+        </div>
       )}
       {isBrand && (
         <Link href="/vagas" className="flex flex-wrap items-center gap-4 rounded-[24px] bg-gradient-to-r from-violet via-pink to-hot p-5 text-white" data-testid="vagas-banner">
