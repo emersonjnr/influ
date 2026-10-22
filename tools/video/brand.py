@@ -66,7 +66,7 @@ def b7(p):
 r.scene(["Comece grátis. A Influ cobra dez por cento só quando a parceria é concluída.", "E o plano Pro libera ferramentas para quem quer ir além."], b7)
 
 def b8(p):
-    r.card(card("Comece agora", "Crie a conta da sua marca grátis", sub="influ-golm.vercel.app", footer=FOOT, zoom=Z,
+    r.card(card("Comece agora", "Crie a conta da sua marca grátis", sub="influapp.com.br", footer=FOOT, zoom=Z,
                 bullets=["🔎 Criadores do seu porte, perto de você", "✍️ Contrato digital e pagamento protegido", "📊 Resultados comprovados"]))
 r.scene(["Influ. Marketing de influência com contrato, pagamento protegido e resultado comprovado.", "Crie a conta da sua marca grátis."], b8, tail=1.6)
 

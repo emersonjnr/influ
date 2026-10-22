@@ -71,7 +71,7 @@ export default async function PaymentsDiagnostics() {
       <section className="panel p-5">
         <h2 className="font-extrabold">Endereço para colar no Asaas (Integrações → Webhooks → URL)</h2>
         <div className="mt-2 flex items-center gap-2 rounded-xl bg-bg p-2"><code className="min-w-0 flex-1 truncate text-sm">{hookUrl}</code><CopyButton text={hookUrl} /></div>
-        <p className="mt-2 text-xs text-mute">Se o endereço acima não for o do seu site, configure a variável APP_URL na Vercel (ex.: https://influ-golm.vercel.app).</p>
+        <p className="mt-2 text-xs text-mute">Se o endereço acima não for o do seu site, configure a variável APP_URL na Vercel (ex.: https://influapp.com.br).</p>
       </section>
 
       {refused.length > 0 && (

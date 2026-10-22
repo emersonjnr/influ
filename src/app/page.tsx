@@ -195,7 +195,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           <Link href="/termos" className="hover:text-ink">Termos de Uso</Link>
           <Link href="/privacidade" className="hover:text-ink">Política de Privacidade</Link>
         </nav>
-        Influ · MVP de demonstração · pagamentos simulados
+        {process.env.DEMO_MODE === "1" ? "Influ · MVP de demonstração · pagamentos simulados" : `© ${new Date().getFullYear()} Influ · Rico de Seguidores Agências de Publicidade Ltda · CNPJ 66.720.677/0001-02`}
       </footer>
       {deleted && (
         <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl bg-ink p-4 text-sm text-white shadow-xl">

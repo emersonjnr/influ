@@ -66,7 +66,7 @@ def s7(p):
 r.scene(["Conecte suas redes e ganhe o selo de verificado.", "Seu perfil vira um mídia kit vivo, com números comprovados em cada parceria."], s7)
 
 def s8(p):
-    r.card(card("Comece agora", "Crie sua conta grátis", sub="influ-golm.vercel.app", footer=FOOT, vertical=True, zoom=0.4,
+    r.card(card("Comece agora", "Crie sua conta grátis", sub="influapp.com.br", footer=FOOT, vertical=True, zoom=0.4,
                 bullets=["✍️ Contrato digital", "🔒 Pagamento garantido", "⚡ Saque por Pix"]))
 r.scene(["Crie sua conta grátis e comece a fechar parcerias com segurança.", "Influ. Parceria boa é parceria garantida."], s8, tail=1.6)
 

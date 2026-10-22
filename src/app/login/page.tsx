@@ -31,15 +31,15 @@ export default function Login() {
             </ActionForm>
             <p className="mt-4 text-sm text-mute">Ainda não tem conta? <Link className="font-semibold text-plum underline" href="/cadastro">Criar conta</Link></p>
           </div>
-          <div className="mt-4 rounded-2xl bg-white/15 p-4 text-sm text-white ring-1 ring-white/35 backdrop-blur">
+          {/* contas de demonstração: só aparecem com DEMO_MODE=1 (nunca no site de verdade) */}
+          {process.env.DEMO_MODE === "1" && <div className="mt-4 rounded-2xl bg-white/15 p-4 text-sm text-white ring-1 ring-white/35 backdrop-blur">
             <p className="font-bold">Contas de demonstração (senha influ123)</p>
             <p className="mt-1">influencer@influ.app — Lari, nível Bronze</p>
             <p>marca@influ.app — Padaria do Seu Zé, nível Bronze</p>
             <p>studiovittapilates@demo.influ.app — Studio Vitta, marca com plano Pro</p>
             <p>semente@influ.app — Bia, criadora 🌱 Semente (menos de 3.000)</p>
             <p>agencia@influ.app — Vibe Talentos (agência)</p>
-            <p>admin@influ.app — painel da plataforma</p>
-          </div>
+          </div>}
         </div>
       </div>
     </HeroBackdrop>

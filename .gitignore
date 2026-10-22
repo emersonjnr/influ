@@ -9,3 +9,12 @@ tools/video/vits-*
 tools/video/*.mp4
 tools/video/criador/
 tools/video/marca/
+
+# saídas do vídeo de divulgação
+tools/marketing/frames/
+tools/marketing/shots/
+tools/marketing/vo/
+tools/marketing/kit/
+tools/marketing/*.mp4
+tools/marketing/*.wav
+tools/marketing/video.html
