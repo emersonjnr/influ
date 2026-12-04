@@ -246,9 +246,9 @@ gera a demo, liga o app e testa cadastro, contrato, pagamento, agência, permuta
    - Neon → **Connect** → desmarque *Connection pooling* → copie a connection string (sem `-pooler`).
    - GitHub → repositório → **Settings → Secrets and variables → Actions → New repository secret**:
      - `BACKUP_DATABASE_URL` = a connection string copiada
-     - `BACKUP_PASSWORD` = uma senha forte (o arquivo sai criptografado; guarde essa senha num lugar seguro)
+     - `BACKUP_PASSWORD` = uma senha forte (obrigatória: o repositório é público, então o arquivo sempre sai criptografado; guarde essa senha num lugar seguro)
    - Para testar agora: **Actions → Backup do banco → Run workflow**.
-   - **Mantenha o repositório privado.** Para restaurar: baixe o arquivo em Artifacts, `gpg -d influ-AAAA-MM-DD.dump.gpg > influ.dump`
+   - Para restaurar: baixe o arquivo em Artifacts, `gpg -d influ-AAAA-MM-DD.dump.gpg > influ.dump`
      e `pg_restore --clean --no-owner -d "CONNECTION_STRING" influ.dump`.
 
 ## 8.7 Pagamentos reais com o Asaas (começando pelo sandbox)

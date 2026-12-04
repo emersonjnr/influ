@@ -1,10 +1,30 @@
-# Influ — MVP
+# Influ
 
-Marketplace que conecta **influenciadores e marcas do mesmo nível** (Bronze, Prata, Ouro, Diamante), com chat, contrato, pagamento retido (escrow) e liberação após a entrega. Feito para demonstrar o produto a investidores.
+**Marketplace que conecta influenciadores e marcas do mesmo porte (Bronze, Prata, Ouro, Diamante), do primeiro contato ao pagamento: busca, chat, contrato, depósito retido (escrow) e liberação depois da entrega.**
 
-> Pagamentos são **simulados**. Pessoas e marcas da demonstração são **fictícias**.
+🔗 **No ar:** [influapp.com.br](https://www.influapp.com.br) · Testes de ponta a ponta no GitHub Actions a cada push
 
-> 🚀 **Para colocar na internet** (link com HTTPS para mostrar a investidores, grátis): siga o **[DEPLOY.md](DEPLOY.md)**: Vercel + Neon, região São Paulo.
+A ideia é resolver um problema de quem está começando dos dois lados: a padaria do bairro não consegue pagar um influenciador grande, e o criador com 8 mil seguidores não é visto pelas marcas. A Influ organiza o mercado por nível, então cada um encontra quem cabe no seu orçamento, e a plataforma garante que o dinheiro só é liberado quando a entrega acontece.
+
+## Em resumo
+
+| | |
+|---|---|
+| **Produto** | Vitrine estilo "cardápio" de serviços e campanhas, rede social com feed, chat com negociação, contrato com aceite eletrônico, escrow, avaliações, agências, cupons rastreáveis, destaque pago, painel admin com métricas e moderação |
+| **Modelo de receita** | Comissão de 10% por parceria concluída + destaque pago por nível |
+| **Stack** | Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind 4 · PostgreSQL com Drizzle ORM · Vercel + Neon (região São Paulo) · Docker para rodar local |
+| **IA** | Groq (grátis) para busca em linguagem natural, briefing de campanha, resumo do contrato e conferência da entrega. **Toda função de IA tem um plano B sem IA**, para a demo nunca quebrar |
+| **Pagamentos** | Asaas (Pix, boleto, cartão, saque por Pix, webhooks idempotentes). Sem a chave, tudo roda simulado |
+| **Segurança** | Login com JWT em cookie assinado e bcrypt, bloqueio por tentativas, rate limit por ação, CSP e HSTS, validação dos bytes dos uploads, tokens comparados em tempo constante, controle de acesso testado em e2e ([seção 5.20](#520-segurança-revisão-de-outubro2026)) |
+| **Anti-desvio no chat** | Telefones, e-mails, Pix e "me chama no zap", inclusive escritos por extenso, são ocultados antes de chegar ao outro lado ([`src/lib/moderation.ts`](src/lib/moderation.ts)) |
+| **Qualidade** | Roteiros de ponta a ponta com Playwright (inclusive um Asaas falso para testar pagamentos), migrações versionadas, registro de erros próprio + Sentry opcional |
+
+O score de compatibilidade entre marca e influenciador é um algoritmo transparente, sem IA, em [`src/lib/match.ts`](src/lib/match.ts): nicho 30 pontos, rede 20, região 15, nível 10, reputação 15, engajamento 10.
+
+> Na demonstração, pessoas e marcas são **fictícias** e os pagamentos são **simulados** enquanto o Asaas não está ligado.
+> Para publicar (Vercel + Neon, grátis, com HTTPS), siga o **[DEPLOY.md](DEPLOY.md)**.
+
+O resto deste documento é o manual completo: como rodar, cada funcionalidade e por que ela existe, como o código está organizado e o roteiro de demo para investidores.
 
 ---
 
