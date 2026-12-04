@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   testes:
-    runs-on: ubuntu-latest
+    # 24.04 fixo: o Playwright 1.56 não instala o Chromium no ubuntu-latest (26.04)
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
       postgres:
@@ -58,7 +59,7 @@ jobs:
           python-version: "3.12"
       - name: Instalar Playwright
         run: |
-          pip install playwright==1.56.0
+          pip install playwright==1.56.0 pillow
           python -m playwright install --with-deps chromium
       - name: Testes de ponta a ponta
         run: bash tests/e2e/run.sh
