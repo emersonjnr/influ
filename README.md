@@ -12,7 +12,7 @@ A ideia é resolver um problema de quem está começando dos dois lados: a padar
 |---|---|
 | **Produto** | Vitrine estilo "cardápio" de serviços e campanhas, rede social com feed, chat com negociação, contrato com aceite eletrônico, escrow, avaliações, agências, cupons rastreáveis, destaque pago, painel admin com métricas e moderação |
 | **Modelo de receita** | Comissão de 10% por parceria concluída + destaque pago por nível |
-| **Stack** | Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind 4 · PostgreSQL com Drizzle ORM · Vercel (EUA, iad1) + Supabase Postgres no schema `influ` (us-east-1) · Docker para rodar local |
+| **Stack** | Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind 4 · PostgreSQL com Drizzle ORM · Vercel (São Paulo, gru1) + Supabase Postgres no schema `influ` (sa-east-1) · Docker para rodar local |
 | **IA** | Groq (grátis) para busca em linguagem natural, briefing de campanha, resumo do contrato e conferência da entrega. **Toda função de IA tem um plano B sem IA**, para a demo nunca quebrar |
 | **Pagamentos** | Asaas (Pix, boleto, cartão, saque por Pix, webhooks idempotentes). Sem a chave, tudo roda simulado |
 | **Segurança** | Login com JWT em cookie assinado e bcrypt, bloqueio por tentativas, rate limit por ação, CSP e HSTS, validação dos bytes dos uploads, tokens comparados em tempo constante, controle de acesso testado em e2e ([seção 5.20](#520-segurança-revisão-de-outubro2026)) |
