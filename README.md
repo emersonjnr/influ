@@ -12,7 +12,7 @@ A ideia é resolver um problema de quem está começando dos dois lados: a padar
 |---|---|
 | **Produto** | Vitrine estilo "cardápio" de serviços e campanhas, rede social com feed, chat com negociação, contrato com aceite eletrônico, escrow, avaliações, agências, cupons rastreáveis, destaque pago, painel admin com métricas e moderação |
 | **Modelo de receita** | Comissão de 10% por parceria concluída + destaque pago por nível |
-| **Stack** | Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind 4 · PostgreSQL com Drizzle ORM · Vercel + Neon (região São Paulo) · Docker para rodar local |
+| **Stack** | Next.js 15 (App Router, Server Actions) · React 19 · TypeScript · Tailwind 4 · PostgreSQL com Drizzle ORM · Vercel (EUA, iad1) + Supabase Postgres no schema `influ` (us-east-1) · Docker para rodar local |
 | **IA** | Groq (grátis) para busca em linguagem natural, briefing de campanha, resumo do contrato e conferência da entrega. **Toda função de IA tem um plano B sem IA**, para a demo nunca quebrar |
 | **Pagamentos** | Asaas (Pix, boleto, cartão, saque por Pix, webhooks idempotentes). Sem a chave, tudo roda simulado |
 | **Segurança** | Login com JWT em cookie assinado e bcrypt, bloqueio por tentativas, rate limit por ação, CSP e HSTS, validação dos bytes dos uploads, tokens comparados em tempo constante, controle de acesso testado em e2e ([seção 5.20](#520-segurança-revisão-de-outubro2026)) |
@@ -389,7 +389,7 @@ Formulários que dão erro **não apagam mais** o que a pessoa digitou.
 - **Erros**: qualquer falha no servidor ou no navegador vira um registro em **Admin → 🛠️ Erros** (agrupado, com onde aconteceu)
   e, se `SENTRY_DSN` estiver configurado, também vai para o Sentry com alerta por e-mail. O usuário vê uma tela amigável, não uma página quebrada.
 - **Testes**: 10 roteiros de ponta a ponta em `tests/e2e/` (Playwright) rodam a cada push no GitHub Actions. Local: `npm run test:e2e`.
-- **Backup**: histórico recente do Neon (restore) + backup semanal criptografado pelo GitHub Actions (liga com 2 segredos, DEPLOY.md 8.6).
+- **Backup**: backups do Supabase + backup semanal criptografado pelo GitHub Actions (liga com 2 segredos, DEPLOY.md 8.6).
 
 ## 5.18 Imagens ilustrativas na demo
 
@@ -658,7 +658,7 @@ Em `lib/constants.ts`: `influencerTier` (por seguidores), `brandTier` (por verba
 | Seguidores e engajamento informados pelo usuário | **V2:** conectar as contas pelas APIs oficiais (Instagram Graph API, TikTok, YouTube Data API) para confirmar seguidores, medir engajamento real (curtidas + comentários ÷ seguidores, por post) e dar selo "verificado". O campo `verified` em `social_accounts` já existe para isso. |
 | Chat por consulta a cada 2,5 s | WebSocket (Socket.io, Pusher ou Supabase Realtime) |
 | Posts só com foto | **V2:** vídeos nos posts e nos serviços (armazenamento + player), notificações em tempo real de curtidas/comentários, feed com recomendação por IA |
-| ✅ Já pronto: Vercel + Neon em São Paulo, HTTPS, migrações automáticas, cron de liberação, bloqueio de login após 5 erros ([DEPLOY.md](DEPLOY.md)) | Monitoramento de erros (Sentry) e backups com retenção maior |
+| ✅ Já pronto: Vercel + Supabase Postgres, HTTPS, migrações automáticas, cron de liberação, bloqueio de login após 5 erros ([DEPLOY.md](DEPLOY.md)) | Monitoramento de erros (Sentry) e backups com retenção maior |
 | — | Termos de uso, política de privacidade e LGPD; emissão de nota fiscal; revisão do contrato-modelo por advogado |
 
 **Modelo de receita já embutido:** comissão de 10% e destaque pago. Próximas ideias: plano mensal para marcas (buscas ilimitadas, relatórios), selo "verificado" pago, taxa de saque antecipado para influenciadores. As imagens já vão para o Cloudflare R2 quando as variáveis `R2_*` estão configuradas (sem elas, ficam no banco).
