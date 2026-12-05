@@ -1,5 +1,18 @@
 # Colocando o Influ no ar (Vercel + Neon)
 
+> **Produção hoje (dezembro/2026):** o banco saiu do Neon e mora no schema `influ` de um projeto **Supabase**
+> compartilhado (região us-east-1), com um usuário próprio, `influ_app`, cujo `search_path` é `influ`. Esse usuário não
+> enxerga as outras tabelas do projeto, e as chaves públicas do Supabase (anon/authenticated) não têm acesso ao schema.
+> As funções da Vercel rodam em `iad1` (perto do banco).
+>
+> - `DATABASE_URL`: pooler em modo transação, `postgresql://influ_app.<ref>:<senha>@aws-2-us-east-1.pooler.supabase.com:6543/postgres?sslmode=no-verify`
+> - `DATABASE_URL_UNPOOLED` (migrações): o mesmo endereço na porta `5432` (modo sessão)
+> - A tabela de controle das migrações é `influ.__drizzle_migrations` (veja `drizzle.config.ts`).
+> - **Atenção ao gerar migrações novas** (`npm run db:generate`): o drizzle-kit escreve `"public"."tabela"` nas chaves
+>   estrangeiras. Troque `"public".` por nada antes de subir, senão a migração procura a tabela no schema errado.
+>
+> O passo a passo abaixo (Neon) continua valendo para quem quiser subir uma cópia própria do zero.
+
 No fim deste guia você terá um link como `https://influ-seunome.vercel.app`, com HTTPS e banco de dados na nuvem, para abrir no celular na frente do investidor. Custo: **R$ 0** nos planos grátis.
 
 Tempo estimado: 40 minutos na primeira vez.
