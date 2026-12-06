@@ -45,7 +45,7 @@ export async function searchInfluencers(f: Filters, viewerTier: Tier | null, tar
   });
   const scored = filtered.map(({ p, u }) => ({
     ...p, name: u.name, city: u.city, state: u.state, avatarUrl: u.avatarUrl,
-    score: matchScore(target, { ...p, city: u.city, state: u.state, price: p.priceFrom }),
+    score: matchScore(target, { ...p, city: u.city, state: u.state, price: p.priceFrom, hasPhoto: Boolean(u.avatarUrl) }),
   }));
   const sorters: Record<string, (a: typeof scored[0], b: typeof scored[0]) => number> = {
     match: (a, b) => b.score - a.score,

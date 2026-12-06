@@ -71,7 +71,7 @@ export function PostCard({ p, meId }: { p: PostView; meId: string }) {
         <Link href={profile}><Avatar name={p.authorName} size={42} src={p.authorAvatar} /></Link>
         <div className="min-w-0 flex-1">
           <Link href={profile} className="block truncate font-bold hover:text-brand-deep">{p.authorName}</Link>
-          <p className="text-xs text-mute">{p.authorRole === "BRAND" ? "Marca" : "Influenciador"} · {ago(p.createdAt)}</p>
+          <p className="text-xs text-mute">{p.authorRole === "BRAND" ? "Marca" : "Influenciador"} · <time dateTime={p.createdAt} suppressHydrationWarning>{ago(p.createdAt)}</time></p>
         </div>
         {p.authorId !== meId ? (
           <button onClick={() => start(async () => setFollowing(await toggleFollowAction(p.authorId)))}

@@ -10,6 +10,8 @@ export type MatchTarget = {
 export type MatchCandidate = {
   niches: string[]; platforms: string[]; state?: string | null; city?: string | null; tier: Tier;
   rating: number; reviewsCount: number; engagementRate?: number; price?: number;
+  /** perfil com foto: marcas confiam mais em quem mostra o rosto */
+  hasPhoto?: boolean;
 };
 
 const overlap = (a: string[], b: string[]) =>
@@ -30,6 +32,7 @@ export function matchScore(t: MatchTarget, c: MatchCandidate) {
   s += 15 * trust;                                             // reputação: 15
   if (c.engagementRate != null) s += Math.min(10, c.engagementRate * 1.6); // engajamento: 10
   else s += 5;
+  if (c.hasPhoto === false) s -= 8;                            // perfil sem foto: -8
   if (t.budget && c.price && c.price > t.budget) s -= 10;      // fora do orçamento
   return Math.max(0, Math.min(100, Math.round(s)));
 }
