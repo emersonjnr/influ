@@ -1,13 +1,19 @@
 "use client";
 // Formulário que chama uma Server Action e mostra erro/sucesso automaticamente.
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 import type { ActionState } from "@/app/actions";
 
+// true só depois que o React assumiu a página. Antes disso, um clique faria o navegador
+// enviar o formulário "à moda antiga" e a página de resposta quebraria a hidratação (#418).
+const noop = () => () => {};
+export const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
+
 export function SubmitButton({ children, className = "btn", pending: pendingText }: { children: React.ReactNode; className?: string; pending?: string }) {
   const { pending } = useFormStatus();
+  const hydrated = useHydrated();
   return (
-    <button type="submit" className={className} disabled={pending} aria-busy={pending}>
+    <button type="submit" className={className} disabled={pending || !hydrated} aria-busy={pending}>
       {pending ? pendingText ?? "Aguarde…" : children}
     </button>
   );
