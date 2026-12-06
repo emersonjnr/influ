@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { loginAction } from "@/app/actions";
+import { demoLoginAction, loginAction } from "@/app/actions";
 import { HeroBackdrop, HeroCards } from "@/components/hero";
 
 export const metadata = { title: "Entrar" };
@@ -31,14 +31,18 @@ export default function Login() {
             </ActionForm>
             <p className="mt-4 text-sm text-mute">Ainda não tem conta? <Link className="font-semibold text-plum underline" href="/cadastro">Criar conta</Link></p>
           </div>
-          {/* contas de demonstração: só aparecem com DEMO_MODE=1 (nunca no site de verdade) */}
-          {process.env.DEMO_MODE === "1" && <div className="mt-4 rounded-2xl bg-white/15 p-4 text-sm text-white ring-1 ring-white/35 backdrop-blur">
-            <p className="font-bold">Contas de demonstração (senha influ123)</p>
-            <p className="mt-1">influencer@influ.app — Lari, nível Bronze</p>
-            <p>marca@influ.app — Padaria do Seu Zé, nível Bronze</p>
-            <p>studiovittapilates@demo.influ.app — Studio Vitta, marca com plano Pro</p>
-            <p>semente@influ.app — Bia, criadora 🌱 Semente (menos de 3.000)</p>
-            <p>agencia@influ.app — Vibe Talentos (agência)</p>
+          {/* demonstração: entra com 1 clique numa conta de exemplo (só com DEMO_MODE=1, nunca no site de verdade) */}
+          {process.env.DEMO_MODE === "1" && <div className="mt-4 rounded-2xl bg-white/15 p-4 text-sm text-white ring-1 ring-white/35 backdrop-blur" data-testid="demo-box">
+            <p className="font-bold">Quer só conhecer? Entre numa conta de demonstração</p>
+            <p className="mt-0.5 text-white/85">Dados fictícios e pagamentos no ambiente de testes.</p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {([["marca", "🏪", "Marca"], ["criador", "🎥", "Criador"], ["agencia", "🤝", "Agência"]] as const).map(([papel, emoji, label]) => (
+                <form key={papel} action={demoLoginAction}>
+                  <input type="hidden" name="papel" value={papel} />
+                  <button className="w-full rounded-xl bg-white px-2 py-2.5 text-center text-sm font-bold text-ink shadow hover:bg-white/90">{emoji}<br />{label}</button>
+                </form>
+              ))}
+            </div>
           </div>}
         </div>
       </div>

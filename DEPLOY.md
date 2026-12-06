@@ -140,7 +140,7 @@ Abra no navegador, trocando pelos seus dados:
 https://SEU-SITE.vercel.app/api/admin/seed?token=SEU_SEED_TOKEN
 ```
 
-A resposta deve ser `✔ 153 influenciadores, 63 marcas, 3 agências...`. Pronto: entre com `marca@influ.app` / `influ123`.
+A resposta deve ser `✔ 153 influenciadores, 63 marcas, 3 agências...`. Pronto: entre com `marca@influ.app` e a senha que você pôs em `SEED_PASSWORD` (sem essa variável, a senha é `influ123`; não use isso num site público). Com `DEMO_MODE=1`, a tela de login mostra botões para entrar na demonstração sem senha.
 
 > Já tinha carregado a demo antes desta versão? Use `&reset=1` uma vez para trocar pela demo nova (com agências e 6 meses de histórico).
 

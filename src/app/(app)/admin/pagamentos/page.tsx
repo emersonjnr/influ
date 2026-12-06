@@ -84,7 +84,7 @@ export default async function PaymentsDiagnostics() {
       <section className="panel p-5">
         <h2 className="font-extrabold">Como testar (sandbox, sem dinheiro real)</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-ink-soft">
-          <li>Saia e entre como <b>marca@influ.app</b> (senha influ123) → Carrinho → parceria <b>Sábado do café colonial</b>.</li>
+          <li>Saia e entre como <b>marca@influ.app</b> (botão "Marca" da demonstração) → Carrinho → parceria <b>Sábado do café colonial</b>.</li>
           <li>Informe um CNPJ válido e clique em <b>Pagar … com Pix, boleto ou cartão</b>. Deve aparecer &quot;Aguardando pagamento&quot;.</li>
           <li>Em <b>sandbox.asaas.com → Cobranças</b>, abra a cobrança &quot;Influ · depósito protegido&quot; e use <b>Confirmar recebimento</b> (receber em dinheiro).</li>
           <li>Volte à parceria: em alguns segundos ela vira <b>Em produção</b>. Aqui, o item 5 fica verde.</li>
