@@ -4,6 +4,11 @@
 // Em produção (Vercel) use a rota protegida /api/admin/seed — veja DEPLOY.md.
 import bcrypt from "bcryptjs";
 import { sql, eq } from "drizzle-orm";
+import { demoPhoto } from "../lib/demo-photos";
+
+// Senha das contas de exemplo. Local e nos testes é influ123; no site no ar, defina SEED_PASSWORD
+// (a demonstração pública entra pelos botões da tela de login, sem senha).
+const DEMO_PASSWORD = process.env.SEED_PASSWORD || "influ123";
 
 export type SeedResult = { skipped: boolean; message: string };
 
@@ -21,7 +26,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
   }
   await db.execute(sql`TRUNCATE waitlist, challenge_entries, challenges, affiliate_programs, distributed_applications, distributed_campaigns, brand_products, hypes, peer_messages, peer_threads, rate_limits, provider_events, payouts, payments, coupon_uses, coupons, collab_messages, collabs, agency_members, agency_profiles, notifications, email_outbox, password_resets, login_attempts, post_comments, post_likes, posts, follows, favorites, social_accounts, boosts, portfolio_items, media, reviews, transactions, messages, deals, campaigns, offers, brand_profiles, influencer_profiles, users CASCADE`);
 
-  const pass = await bcrypt.hash("influ123", 10);
+  const pass = await bcrypt.hash(DEMO_PASSWORD, 10);
   const days = (n: number) => new Date(Date.now() + n * 86400_000);
 
   const SOCIAL_BASE: Record<string, string> = {
@@ -115,7 +120,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
     const email = i === 0 ? "influencer@influ.app" : `${handle.slice(1)}@demo.influ.app`;
     const [u] = await db.insert(users).values({
       email, passwordHash: pass, name, role: "INFLUENCER", city, state: uf,
-      avatarUrl: INF_AVATAR[i] ? IMG(INF_AVATAR[i]) : null, coverUrl: INF_COVER[i] ? IMG(INF_COVER[i]) : null,
+      avatarUrl: INF_AVATAR[i] ? IMG(INF_AVATAR[i]) : demoPhoto(email), coverUrl: INF_COVER[i] ? IMG(INF_COVER[i]) : null,
     }).returning();
     const tier = influencerTier(followers);
     const [p] = await db.insert(influencerProfiles).values({
@@ -460,7 +465,7 @@ export async function seedDemo(opts: { ifEmpty?: boolean } = {}): Promise<SeedRe
   return {
     skipped: false,
     message: `✔ ${INF.length + extra.influencers} influenciadores, ${BR.length + extra.brands} marcas, ${extra.agencies} agências, ${extra.deals + 12} parcerias (6 meses). ` +
-      "Contas de demonstração (senha influ123): influencer@influ.app · marca@influ.app · agencia@influ.app · admin@influ.app",
+      (process.env.SEED_PASSWORD ? "Contas de demonstração com a senha definida em SEED_PASSWORD." : "Contas de demonstração (senha influ123): influencer@influ.app · marca@influ.app · agencia@influ.app · admin@influ.app"),
   };
 }
 
@@ -549,7 +554,7 @@ export async function seedPlansAndCommunity() {
 
 async function seedGrowth() {
   const { db, users, influencerProfiles, socialAccounts } = await import("./index");
-  const pass = await bcrypt.hash("influ123", 10);
+  const pass = await bcrypt.hash(DEMO_PASSWORD, 10);
   // uma conta Semente para testar: 1.900 no Instagram + 900 no TikTok (não chega a 3.000 em nenhuma)
   const [u] = await db.insert(users).values({ email: "semente@influ.app", passwordHash: pass, name: "Bia Rocha", role: "INFLUENCER", city: "Santos", state: "SP",
     termsVersion: (await import("../lib/legal")).TERMS_VERSION, termsAcceptedAt: new Date(), createdAt: new Date(Date.now() - 20 * 86400_000) }).returning();
@@ -659,9 +664,8 @@ async function seedDistributed() {
 /** Perfis fictícios sem foto recebem ilustrações (veja src/lib/illustrations.ts). Fotos que já existem não mudam. */
 export async function illustrateDemo() {
   const { db, users } = await import("./index");
-  const { guessGender } = await import("../lib/illustrations");
   const rows = await db.execute(sql`
-    select u.id, u.name, u.role, u.avatar_url, u.cover_url, p.niches[1] as niche, b.segment, b.company_name, a.agency_name
+    select u.id, u.name, u.email, u.role, u.avatar_url, u.cover_url, p.niches[1] as niche, b.segment, b.company_name, a.agency_name
     from users u
     left join influencer_profiles p on p.user_id = u.id
     left join brand_profiles b on b.user_id = u.id
@@ -669,10 +673,11 @@ export async function illustrateDemo() {
     where u.role <> 'ADMIN' and u.deleted_at is null and u.email like '%influ.app' -- só contas da demo, nunca usuários reais
       and (u.avatar_url is null or u.cover_url is null)`);
   const enc = encodeURIComponent;
-  for (const r of rows.rows as { id: string; name: string; role: string; avatar_url: string | null; cover_url: string | null; niche: string | null; segment: string | null; company_name: string | null; agency_name: string | null }[]) {
+  for (const r of rows.rows as { id: string; name: string; email: string; role: string; avatar_url: string | null; cover_url: string | null; niche: string | null; segment: string | null; company_name: string | null; agency_name: string | null }[]) {
     const theme = r.niche ?? r.segment ?? "lifestyle";
-    const avatar = r.avatar_url ?? (r.role === "INFLUENCER"
-      ? `/api/img/avatar/${r.id}?g=${guessGender(r.name)}`
+    // pessoas: foto realista da demo (ou iniciais); marcas e agências: logo gerado
+    const avatar = r.avatar_url ?? demoPhoto(r.email) ?? (r.role === "INFLUENCER"
+      ? null
       : `/api/img/logo/${r.id}?n=${enc(r.company_name ?? r.agency_name ?? r.name)}&s=${enc(theme)}`);
     const cover = r.cover_url ?? `/api/img/cover/${r.id}?s=${enc(theme)}`;
     await db.update(users).set({ avatarUrl: avatar, coverUrl: cover }).where(eq(users.id, r.id));

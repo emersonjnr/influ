@@ -53,7 +53,9 @@ npm run setup                    # cria as tabelas e popula a demo
 npm run dev                      # abre em http://localhost:3000 e recarrega ao salvar
 ```
 
-### Contas de demonstração (senha `influ123`)
+### Contas de demonstração (rodando local: senha `influ123`)
+
+No site no ar a senha é outra (variável `SEED_PASSWORD`). Para conhecer, use os botões **Marca / Criador / Agência** na tela de login, que entram numa conta de exemplo sem senha.
 
 | E-mail | Quem é |
 |---|---|
@@ -63,7 +65,7 @@ npm run dev                      # abre em http://localhost:3000 e recarrega ao 
 | `agencia@influ.app` | **Vibe Talentos**, agência com 12 influenciadores no time (código `AG-VIBE26`) |
 | `admin@influ.app` | Equipe Influ — painel com métricas, gráficos e disputas |
 
-Além dessas, a demo gera **153 influenciadores, 63 marcas, 3 agências e 6 meses de histórico** (cerca de 520 parcerias), todos **fictícios** e sempre iguais a cada reset. Assim a vitrine fica cheia e os gráficos do admin têm o que mostrar.
+Além dessas, a demo gera **153 influenciadores, 63 marcas, 3 agências e 6 meses de histórico** (cerca de 520 parcerias), todos **fictícios** e sempre iguais a cada reset. Os perfis em destaque têm fotos realistas geradas por IA (pessoas que não existem), em `public/demo/criadores`. Assim a vitrine fica cheia e os gráficos do admin têm o que mostrar.
 
 Para recomeçar a demo do zero: `npm run db:reset`.
 

@@ -2,10 +2,18 @@ import Link from "next/link";
 import { HeroBackdrop } from "@/components/hero";
 import { WaitlistForm } from "./form";
 import { Countdown } from "./countdown";
-import { byCode, launchDate } from "@/lib/waitlist";
+import { byCode, launchDate, waitlistOpen } from "@/lib/waitlist";
 import { MIN_MAIN_NETWORK } from "@/lib/constants";
 
-export const metadata = { title: "Lista de espera", description: "Garanta seu lugar na Influ antes do lançamento: sua conta é criada automaticamente no dia." };
+// Fora do pré-lançamento (WAITLIST_MODE desligado) nenhuma página leva para cá e os buscadores não indexam:
+// a lista fica escondida, mas quem tem o link ainda consegue entrar.
+export function generateMetadata() {
+  return {
+    title: "Lista de espera",
+    description: "Garanta seu lugar na Influ antes do lançamento: sua conta é criada automaticamente no dia.",
+    ...(waitlistOpen() ? {} : { robots: { index: false, follow: false } }),
+  };
+}
 export const dynamic = "force-dynamic";
 
 export default async function ListaDeEspera({ searchParams }: { searchParams: Promise<{ tipo?: string; ref?: string }> }) {

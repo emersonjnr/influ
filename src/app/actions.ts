@@ -88,6 +88,22 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
   redirect(user.role === "ADMIN" ? "/admin" : user.role === "AGENCY" ? "/agencia" : "/painel");
 }
 
+// ----- entrar na demonstração com 1 clique (só com DEMO_MODE=1) -----
+// Sem senha à mostra: quem chega pelo link do projeto escolhe o papel e entra.
+// Só as contas de demonstração abaixo (nunca o admin).
+const DEMO_ACCOUNTS = { marca: "marca@influ.app", criador: "influencer@influ.app", agencia: "agencia@influ.app" } as const;
+
+export async function demoLoginAction(fd: FormData) {
+  if (process.env.DEMO_MODE !== "1") redirect("/login");
+  const email = DEMO_ACCOUNTS[str(fd, "papel") as keyof typeof DEMO_ACCOUNTS];
+  if (!email) redirect("/login");
+  if (!(await rateLimit(`demo:ip:${await clientIp()}`, 30, 900))) redirect("/login?demo=limite");
+  const user = await db.query.users.findFirst({ where: eq(users.email, email) });
+  if (!user || user.deletedAt || isBlocked(user)) redirect("/login");
+  await createSession({ userId: user.id, role: user.role });
+  redirect(user.role === "AGENCY" ? "/agencia" : "/painel");
+}
+
 // ----- esqueci minha senha -----
 export async function requestResetAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return guard(async () => {
