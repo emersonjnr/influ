@@ -65,7 +65,7 @@ with sync_playwright() as pw:
     assert row == "t|Conta excluída|t", row
     x = login(br, email, "segredo1"); x.wait_for_selector("text=E-mail ou senha incorretos"); print("exclusão de conta ✓")
     # 9) erros: tela 404 e registro de erro do navegador
-    l.goto(B+"/influenciadores/nao-existe"); assert "não existe" in l.inner_text("body")
+    l.goto(B+"/influenciadores/nao-existe"); l.wait_for_selector("text=não existe", timeout=10000)
     l.evaluate("fetch('/api/erros',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'teste e2e de erro',path:'/teste'})})"); l.wait_for_timeout(800)
     assert q("select count(*) from error_log where message='teste e2e de erro' and user_id is not null") != "0"
     a = login(br, "admin@influ.app"); a.wait_for_url("**/admin", timeout=15000); a.goto(B+"/admin/erros"); a.wait_for_selector("text=teste e2e de erro")
