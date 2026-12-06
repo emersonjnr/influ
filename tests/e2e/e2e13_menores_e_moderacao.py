@@ -36,7 +36,7 @@ with sync_playwright() as pw:
     uid = q(f"select id from users where email='{email}'")
     print("cadastro de menor com responsável ✓")
     # 3) sem autorização: não aparece e não negocia
-    m = login("marca@influ.app"); m.goto(f"{B}/influenciadores/{uid}"); assert "não existe" in m.inner_text("body"), "perfil de menor sem autorização apareceu"
+    m = login("marca@influ.app"); m.goto(f"{B}/influenciadores/{uid}"); m.wait_for_selector("text=não existe", timeout=10000)  # perfil de menor sem autorização não pode aparecer
     brand = q("select id from users where email='marca@influ.app'")
     n.goto(f"{B}/parcerias/nova?com={brand}"); n.fill("input[name=title]", "Teste"); n.fill("input[name=amount]", "100"); n.fill("textarea[name=deliverables]", "- 1 Reels")
     n.click("button:has-text('Enviar proposta')"); n.wait_for_selector("text=esperando a autorização"); print("bloqueado até a autorização ✓")
