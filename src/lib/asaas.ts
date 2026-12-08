@@ -10,6 +10,15 @@
 import "server-only";
 
 export const asaasEnabled = () => Boolean(process.env.ASAAS_API_KEY);
+/**
+ * Site de verdade (produção fora da demonstração) ainda sem o Asaas ligado: nenhum dinheiro
+ * simulado entra ou sai. Dá para criar perfil, conversar e combinar; pagar abre depois.
+ * PAYMENTS_CLOSED=1 força esse modo (útil para testar no PC).
+ */
+export const paymentsClosed = () =>
+  process.env.PAYMENTS_CLOSED === "1" ||
+  (process.env.VERCEL_ENV === "production" && process.env.DEMO_MODE !== "1" && !asaasEnabled());
+export const PAYMENTS_SOON = "Os pagamentos pela Influ abrem em breve. Até lá você já pode montar o perfil, conversar e combinar a parceria.";
 export const asaasSandbox = () => (process.env.ASAAS_ENV ?? "sandbox") !== "production";
 
 function baseUrl() {

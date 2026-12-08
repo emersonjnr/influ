@@ -44,6 +44,11 @@ export default function Login() {
               ))}
             </div>
           </div>}
+          {process.env.DEMO_MODE !== "1" && process.env.DEMO_URL && (
+            <a href={process.env.DEMO_URL} className="mt-4 block rounded-2xl bg-white/15 p-4 text-sm text-white ring-1 ring-white/35 backdrop-blur hover:bg-white/25">
+              <b>Quer só conhecer?</b> Veja a demonstração com dados fictícios →
+            </a>
+          )}
         </div>
       </div>
     </HeroBackdrop>

@@ -10,7 +10,7 @@ import { topUpAction, withdrawAction, buyCreditsAction } from "@/app/actions";
 import { quotaStatus, CREDIT_PACK } from "@/lib/quota";
 import { QuotaMeter } from "@/components/quota-meter";
 import { paymentsLive, syncPending, syncPayouts, pendingCharges, recentPayouts, nextPayoutFee, MIN_PAYOUT, PAYOUT_FEE } from "@/lib/payments";
-import { asaasSandbox } from "@/lib/asaas";
+import { asaasSandbox, paymentsClosed, PAYMENTS_SOON } from "@/lib/asaas";
 import { maskPixKey } from "@/lib/br-docs";
 import { ChargeCard, TaxIdForm, PixKeyForm } from "@/components/payment-ui";
 import { chargeTopUpAction, payoutAction } from "@/app/actions";
@@ -23,6 +23,7 @@ const TX_LABEL: Record<string, string> = {
 
 export default async function Carteira() {
   const live = paymentsLive();
+  const closed = paymentsClosed();
   const u0 = await requireUser();
   // a conta de admin não paga nem recebe: o dinheiro da plataforma é visto em Admin → Pagamentos
   if (u0.role === "ADMIN") redirect("/admin/pagamentos");
@@ -36,7 +37,7 @@ export default async function Carteira() {
   const quota = await quotaStatus(me);
   return (
     <div>
-      <PageTitle title="Carteira" sub={live
+      <PageTitle title="Carteira" sub={closed ? "Pix, boleto e cartão por um provedor de pagamentos regulado, com o dinheiro retido até a entrega." : live
         ? `Pix, boleto e cartão processados pelo Asaas${asaasSandbox() ? " (ambiente de testes: nenhum dinheiro real se move)" : ""}.`
         : "Pagamentos simulados para demonstração. Em produção, Pix e saques passam por um provedor de pagamentos regulado."} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1.3fr_1fr]">
@@ -48,6 +49,10 @@ export default async function Carteira() {
         <section className="panel flex flex-col gap-5 p-5">
           {me.role === "AGENCY" ? (
             <p className="text-sm text-ink-soft"><b className="block text-base text-ink">Repasses da agência</b>Quando uma parceria do seu time é concluída, a parte combinada com o influenciador cai aqui automaticamente.</p>
+          ) : closed ? (
+            <p className="rounded-2xl bg-violet-soft p-4 text-sm text-ink-soft" data-testid="payments-soon">
+              <b className="block text-base text-ink">💳 Pagamentos em breve</b>{PAYMENTS_SOON}
+            </p>
           ) : live ? (
             <div className="flex flex-col gap-3">
               <h2 className="display text-lg font-bold">Adicionar saldo</h2>
@@ -87,7 +92,7 @@ export default async function Carteira() {
               )}
             </div>
           )}
-          {!live && me.balance > 0 && (
+          {!live && !closed && me.balance > 0 && (
             <ActionForm action={withdrawAction} className="flex flex-col gap-3 border-t border-line pt-4">
               <h2 className="display text-lg font-bold">Sacar para sua conta</h2>
               <div className="flex gap-2">
