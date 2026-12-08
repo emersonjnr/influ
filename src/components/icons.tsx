@@ -5,7 +5,7 @@ const Svg = ({ children, size = 22 }: { children: React.ReactNode; size?: number
 export const Icons = {
   home: <Svg><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" /></Svg>,
   compass: <Svg><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></Svg>,
-  cart: <Svg><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2" /><circle cx="10" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></Svg>,
+  deals: <Svg><rect x="3" y="7" width="18" height="13" rx="2.5" /><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18" /></Svg>,
   bell: <Svg><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 0 0 4 0" /></Svg>,
   chat: <Svg><path d="M4 5h16v11H8l-4 4z" /><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" /></Svg>,
   plus: <Svg size={26}><path d="M12 5v14M5 12h14" /></Svg>,

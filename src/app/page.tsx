@@ -22,6 +22,8 @@ const TIER_EMOJI: Record<string, string> = { BRONZE: "🥉", PRATA: "🥈", OURO
 const NICHES = [["🍔", "Gastronomia"], ["💪", "Fitness"], ["👗", "Moda"], ["💄", "Beleza"], ["🎮", "Games"], ["✈️", "Viagem"],
   ["🐶", "Pets"], ["💻", "Tecnologia"], ["👶", "Maternidade"], ["⚽", "Esportes"], ["🎵", "Música"], ["🏡", "Casa e decoração"]];
 
+const MENU = [["#niveis", "Níveis"], ["#como-funciona", "Como funciona"], ["#recursos", "Recursos"], ["#precos", "Preços"], ["/como-funciona", "Demonstração"]];
+
 const STEPS = [
   ["Encontre", "Marca busca influenciador por nicho, cidade e nota. Influenciador busca campanhas abertas."],
   ["Negocie no chat", "Valor, prazo e entregas combinados num só lugar, com histórico completo."],
@@ -46,6 +48,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
       <HeroBackdrop className="flex min-h-svh flex-col">
         <header className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
           <span className="display text-[2rem] font-extrabold tracking-tight text-white drop-shadow">influ</span>
+          <nav aria-label="Seções da página" className="hidden items-center gap-1 text-[.95rem] font-semibold text-white/90 lg:flex">
+            {MENU.map(([href, label]) => (
+              <a key={href} href={href} className="rounded-full px-3 py-1.5 hover:bg-white/15 hover:text-white">{label}</a>
+            ))}
+          </nav>
           <div className="flex gap-2">
             {session ? (
               <Link href="/painel" className="btn btn-white">Abrir o painel</Link>
@@ -96,7 +103,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           <div className="hidden sm:block"><HeroCards /></div>
         </div>
 
-        <a href="#como-funciona" className="scroll-cue mx-auto mb-5 flex flex-col items-center text-sm font-semibold text-white/90">
+        <a href="#niveis" className="scroll-cue mx-auto mb-5 flex flex-col items-center text-sm font-semibold text-white/90">
           Arraste para ver mais
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
         </a>
@@ -114,7 +121,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
       </div>
 
       {/* ===== escada de níveis, colorida ===== */}
-      <section id="como-funciona" className="mx-auto max-w-6xl scroll-mt-4 px-4 py-16">
+      <section id="niveis" className="mx-auto max-w-6xl scroll-mt-4 px-4 py-16">
         <h2 className="max-w-[22ch] text-[2rem] font-extrabold sm:text-[2.6rem]">Cada um no seu nível. <span className="text-brand">Todo mundo cresce.</span></h2>
         <p className="mt-2 max-w-[52ch] text-ink-soft">Ninguém fica perdido entre gigantes: a vitrine mostra quem combina com você — o mesmo nível e os vizinhos.</p>
         <ol className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -132,7 +139,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <Link href="/como-funciona" className="btn btn-ghost mt-6" data-testid="home-tour">👀 Ver a demonstração passo a passo</Link>
       </section>
 
-      <section className="bg-gradient-to-br from-violet via-pink to-hot py-16 text-white">
+      <section id="como-funciona" className="scroll-mt-4 bg-gradient-to-br from-violet via-pink to-hot py-16 text-white">
         <div className="mx-auto max-w-6xl px-4">
           <h2 className="max-w-[24ch] text-[2rem] font-bold sm:text-[2.4rem]">Do primeiro “oi” ao dinheiro na conta, tudo dentro do app.</h2>
           <ol className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
@@ -144,6 +151,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
               </li>
             ))}
           </ol>
+          {!session && (
+            <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+              <Link href={pre ? "/lista-de-espera?tipo=marca" : "/cadastro?tipo=BRAND"} className="btn btn-white h-12 px-6">Encontrar criadores para minha marca</Link>
+              <Link href={pre ? "/lista-de-espera?tipo=criador" : "/cadastro?tipo=INFLUENCER"} className="btn btn-glass h-12 px-6">Criar meu perfil de criador</Link>
+            </div>
+          )}
         </div>
       </section>
 
@@ -151,7 +164,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <div className="mx-auto max-w-6xl px-4 pt-14"><SuccessCases items={cases} title="Parcerias que deram certo na Influ" linkProfiles={false} /></div>
       )}
 
-      <section className="mx-auto grid grid-cols-1 max-w-6xl gap-8 px-4 py-16 md:grid-cols-2 lg:grid-cols-4">
+      <section id="recursos" className="mx-auto grid max-w-6xl scroll-mt-4 grid-cols-1 gap-8 px-4 py-16 md:grid-cols-2 lg:grid-cols-4">
         <div>
           <h3 className="text-xl font-bold">Vitrine como um cardápio</h3>
           <p className="mt-2 text-ink-soft">Serviços com foto, preço e prazo; influenciadores e marcas com nota, selos e seguidores por rede. Escolheu, contratou.</p>
@@ -168,9 +181,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           <h3 className="text-xl font-bold">Briefing e contrato em segundos</h3>
           <p className="mt-2 text-ink-soft">A marca descreve a ideia em uma frase; a IA escreve o briefing. O contrato sai da própria negociação.</p>
         </div>
+        <div className="md:col-span-2 lg:col-span-4">
+          <Link href={session ? "/painel" : "/login"} className="btn btn-hot h-12 px-6">{session ? "Ir para a vitrine →" : "Testar agora, sem cadastro →"}</Link>
+          {!session && <span className="ml-3 text-sm text-mute">Na tela de login, entre como Marca, Criador ou Agência.</span>}
+        </div>
       </section>
 
-      <section className="border-t border-line">
+      <section id="precos" className="scroll-mt-4 border-t border-line">
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-16 md:grid-cols-[1fr_1.2fr]">
           <div>
             <h2 className="text-[2rem] font-bold">Como a Influ ganha dinheiro</h2>
@@ -189,6 +206,30 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
             </div>
           </dl>
         </div>
+      </section>
+
+      {/* ===== fechamento ===== */}
+      <section className="bg-gradient-to-br from-brand-deep via-violet to-pink px-4 py-20 text-center text-white">
+        <h2 className="mx-auto max-w-[22ch] text-[2.2rem] font-extrabold sm:text-[2.8rem]">Sua próxima parceria está do seu tamanho.</h2>
+        <p className="mx-auto mt-3 max-w-[48ch] text-lg text-white/90">
+          Crie o perfil em poucos minutos, encontre quem combina com você e feche com contrato e pagamento protegido.
+        </p>
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+          {session ? (
+            <Link href="/painel" className="btn btn-white h-13 px-7 text-base">Abrir o painel →</Link>
+          ) : (
+            <>
+              <Link href={pre ? "/lista-de-espera?tipo=marca" : "/cadastro?tipo=BRAND"} className="btn btn-white h-13 px-7 text-base">Conectar com criadores</Link>
+              <Link href={pre ? "/lista-de-espera?tipo=criador" : "/cadastro?tipo=INFLUENCER"} className="btn btn-glass h-13 px-7 text-base">Criar meu perfil</Link>
+            </>
+          )}
+        </div>
+        {!session && !pre && (
+          <p className="mt-5 text-sm text-white/85">
+            Agência? <Link href="/cadastro?tipo=AGENCY" className="font-bold underline underline-offset-4">Cadastre seu time</Link>
+            {" "}· Só quer ver? <Link href="/login" className="font-bold underline underline-offset-4">Teste a demonstração</Link>
+          </p>
+        )}
       </section>
 
       <footer className="border-t border-line py-8 text-center text-sm text-mute">

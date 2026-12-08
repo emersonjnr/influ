@@ -62,7 +62,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
   );
 }
 
-/** Barra inferior do celular, igual ao Figma: Início · Explorar · (+) Anunciar · Carrinho · Perfil */
+/** Barra inferior do celular, igual ao Figma: Início · Explorar · (+) Anunciar · Parcerias · Perfil */
 export function BottomNav({ pending, avatar }: NavProps & { avatar: React.ReactNode }) {
   const path = usePathname();
   const item = (href: string, label: string, icon: React.ReactNode, on: boolean, badge = 0) => (
@@ -79,7 +79,7 @@ export function BottomNav({ pending, avatar }: NavProps & { avatar: React.ReactN
         <span className="-mt-7 grid size-14 place-items-center rounded-full bg-brand text-white shadow-lg ring-4 ring-white">{Icons.plus}</span>
         Anunciar
       </Link>
-      {item("/parcerias", "Carrinho", Icons.cart, path.startsWith("/parcerias"), pending)}
+      {item("/parcerias", "Parcerias", Icons.deals, path.startsWith("/parcerias"), pending)}
       <Link href="/perfil" aria-current={path.startsWith("/perfil") ? "page" : undefined}
         className={`flex flex-col items-center gap-0.5 py-2 text-[.68rem] font-semibold ${path.startsWith("/perfil") ? "text-brand-deep" : "text-mute"}`}>
         {avatar}Perfil

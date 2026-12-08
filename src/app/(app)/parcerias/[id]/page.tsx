@@ -39,7 +39,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   return (
     <div>
       <div className="flex items-center justify-between">
-        <Link href={me.role === "AGENCY" ? "/agencia" : "/parcerias"} className="text-sm text-mute hover:text-ink">← {me.role === "AGENCY" ? "Meu time" : "Carrinho"}</Link>
+        <Link href={me.role === "AGENCY" ? "/agencia" : "/parcerias"} className="text-sm text-mute hover:text-ink">← {me.role === "AGENCY" ? "Meu time" : "Minhas parcerias"}</Link>
         <Link href={`/parcerias/${d.id}/historico`} className="text-sm font-semibold text-brand-deep hover:underline">Histórico da proposta ›</Link>
       </div>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-4">

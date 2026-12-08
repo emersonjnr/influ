@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await requireUser();
   // Termos/Privacidade novos (ou conta antiga sem aceite): aceita uma vez e volta
   if (me.role !== "ADMIN" && me.termsVersion !== TERMS_VERSION) redirect("/aceitar-termos");
-  // parcerias que estão esperando uma ação deste usuário (vira o número no sino/carrinho)
+  // parcerias que estão esperando uma ação deste usuário (vira o número no sino/parcerias)
   const active = await db.select().from(deals).where(and(
     or(eq(deals.brandId, me.id), eq(deals.influencerId, me.id)),
     inArray(deals.status, ["NEGOCIACAO", "CONTRATO_PENDENTE", "AGUARDANDO_PAGAMENTO", "EM_EXECUCAO", "ENTREGUE"]),
@@ -64,9 +64,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             )}
             {!isAgency && <Link href="/feed" title="Feed" className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-brand-soft lg:hidden">{Icons.feed}<span className="sr-only">Feed</span></Link>}
             <Bell initialUnread={unread} initialItems={bellItems} />
-            {/* "Carrinho" = parcerias em andamento + saldo, como a sacola do iFood */}
-            {!isAgency && <Link href="/parcerias" className="hidden items-center gap-2 rounded-xl px-2 py-1 hover:bg-brand-soft md:flex" title="Carrinho">
-              <span className="relative text-pink">{Icons.cart}</span>
+            {/* Parcerias em andamento + saldo (era "Carrinho"; serviço contratado não é produto) */}
+            {!isAgency && <Link href="/parcerias" className="hidden items-center gap-2 rounded-xl px-2 py-1 hover:bg-brand-soft md:flex" title="Minhas parcerias">
+              <span className="relative text-pink">{Icons.deals}</span>
               <span className="leading-tight">
                 <span className="block text-[.82rem] font-bold">{brl(me.balance)}</span>
                 <span className="block text-[.7rem] text-mute">{active.length} {active.length === 1 ? "parceria" : "parcerias"}</span>

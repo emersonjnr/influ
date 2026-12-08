@@ -1,4 +1,4 @@
-// CARRINHO (telas "Carrinho" do Figma): parcerias em curso, finalizadas e canceladas.
+// MINHAS PARCERIAS (as telas "Carrinho" do Figma): parcerias em curso, finalizadas e canceladas.
 import Link from "next/link";
 import { desc, eq, inArray, or } from "drizzle-orm";
 import { db, deals, offers, campaigns } from "@/db";
@@ -8,7 +8,7 @@ import { brl, dateBR, STATUS_INFO, dealPrice } from "@/lib/constants";
 import { Avatar, Empty, StatusPill } from "@/components/ui";
 import { GenCover, PlatformIcon } from "@/components/cards";
 
-export const metadata = { title: "Carrinho" };
+export const metadata = { title: "Minhas parcerias" };
 const TABS = [["curso", "Em curso"], ["finalizado", "Finalizado"], ["cancelado", "Cancelado"]] as const;
 
 export default async function Carrinho({ searchParams }: { searchParams: Promise<{ aba?: string; q?: string }> }) {
@@ -38,7 +38,7 @@ export default async function Carrinho({ searchParams }: { searchParams: Promise
   return (
     <div className="mx-auto max-w-4xl">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-[1.8rem] text-brand-deep sm:text-[2.2rem]">Carrinho</h1>
+        <h1 className="text-[1.8rem] text-brand-deep sm:text-[2.2rem]">Minhas parcerias</h1>
         <Link href="/carteira" className="text-sm font-semibold text-pink">Saldo {brl(me.balance)} · Carteira ›</Link>
       </div>
       <p className="text-sm text-mute">Cada parceria guarda a conversa, o contrato, o pagamento e a entrega.</p>
