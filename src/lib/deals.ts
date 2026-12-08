@@ -14,7 +14,7 @@ import { createHash } from "crypto";
 import { and, eq, gte, lte, asc, sql, inArray } from "drizzle-orm";
 import { db, deals, messages, users, transactions, reviews, influencerProfiles, brandProfiles, offers, campaigns } from "@/db";
 import type { Deal, Addon } from "@/db/schema";
-import { asaasEnabled } from "./asaas";
+import { asaasEnabled, paymentsClosed, PAYMENTS_SOON } from "./asaas";
 import { RESULTS_AFTER_DAYS, BARTER_AUTO_CONFIRM_DAYS, barterFee, dealPrice, AUTO_RELEASE_DAYS, FEE_PERCENT, platformFee, MIN_DEAL_FEE, brl, canInteract, dateBR, PLATFORM_LABEL, MAX_STRIKES, CHAT_BLOCK_HOURS, REVIEW_CRITERIA, formatDuration, formatHours } from "./constants";
 import { summarizeScope, checkDelivery, moderateMessage } from "./ai";
 import { scrubContact, cleanText } from "./moderation";
@@ -424,6 +424,7 @@ const onlyDigitsLocal = (s: string) => s.replace(/\D/g, "");
 export async function payEscrow(d: Deal, me: CurrentUser) {
   assertStatus(d, "AGUARDANDO_PAGAMENTO");
   if (!isBrand(d, me)) throw new DealError("Apenas a marca faz o depósito.");
+  if (paymentsClosed()) throw new DealError(PAYMENTS_SOON);
   const hasBarter = d.paymentType !== "DINHEIRO";
   const fee = hasBarter ? barterFee(d.barterValue) : 0;   // taxa da Influ sobre a permuta (em dinheiro)
   const total = d.amount + fee;
@@ -637,6 +638,7 @@ export async function reviewDeal(d: Deal, me: CurrentUser, criteria: Record<stri
 // ---------------- carteira ----------------
 export async function topUp(me: CurrentUser, amount: number) {
   // com pagamentos reais ligados, saldo só entra por cobrança paga (nunca "de graça")
+  if (paymentsClosed()) throw new DealError(PAYMENTS_SOON);
   if (asaasEnabled()) throw new DealError("Use \"Gerar pagamento\" para adicionar saldo.");
   if (amount < 1000 || amount > 100_000_000) throw new DealError("Valor entre R$ 10 e R$ 1.000.000.");
   await db.transaction(async (tx) => {
@@ -645,6 +647,7 @@ export async function topUp(me: CurrentUser, amount: number) {
   });
 }
 export async function withdraw(me: CurrentUser, amount: number) {
+  if (paymentsClosed()) throw new DealError(PAYMENTS_SOON);
   if (asaasEnabled()) throw new DealError("Cadastre sua chave Pix e use \"Sacar\".");
   if (amount < 1000) throw new DealError("Saque mínimo de R$ 10,00.");
   await db.transaction(async (tx) => {

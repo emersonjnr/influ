@@ -41,6 +41,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
            (select count(*)::int from brand_profiles) as brands,
            (select count(*)::int from campaigns where open) as camps`).then((r) => r.rows);
 
+  const demoUrl = process.env.DEMO_MODE === "1" ? "/login" : process.env.DEMO_URL || "/como-funciona"; // site de verdade: a demo mora em outro endereço
+  const busy = stats.inf >= 30; // só mostra os números quando eles impressionam
   const pre = waitlistOpen(); // pré-lançamento: tudo leva para a lista de espera
   return (
     <div className="min-h-dvh">
@@ -68,7 +70,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-6 px-4 pb-6 pt-4 md:grid-cols-[1.15fr_1fr] md:gap-10">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/18 px-3 py-1 text-sm font-semibold backdrop-blur ring-1 ring-white/40">
-              <span className="size-2 rounded-full bg-[#7CFFB2] shadow-[0_0_10px_#7CFFB2]" /> {pre ? "Pré-lançamento · garanta seu lugar" : `${stats.camps} campanhas abertas agora`}
+              <span className="size-2 rounded-full bg-[#7CFFB2] shadow-[0_0_10px_#7CFFB2]" /> {pre ? "Pré-lançamento · garanta seu lugar" : (busy ? `${stats.camps} campanhas abertas agora` : "Cadastro grátis · comissão só quando a parceria dá certo")}
             </span>
             <h1 className="hero-title mt-5">
               Parceria<br />do seu <span className="hero-word">tamanho.</span>
@@ -94,8 +96,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
               </p>
             ) : (
             <p className="mt-5 text-sm text-white/85">
-              <b>{stats.inf}</b> influenciadores · <b>{stats.brands}</b> marcas
-              {!session && <> · já tem conta? <Link href="/login" className="font-bold underline underline-offset-4">Entrar</Link></>}
+              {busy && <><b>{stats.inf}</b> influenciadores · <b>{stats.brands}</b> marcas</>}
+              {!session && <>{busy ? " · j" : "J"}á tem conta? <Link href="/login" className="font-bold underline underline-offset-4">Entrar</Link></>}
               {!session && <><br />É agência? <Link href="/cadastro?tipo=AGENCY" className="font-bold underline underline-offset-4">Gerencie seu time aqui</Link></>}
             </p>
             )}
@@ -182,8 +184,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           <p className="mt-2 text-ink-soft">A marca descreve a ideia em uma frase; a IA escreve o briefing. O contrato sai da própria negociação.</p>
         </div>
         <div className="md:col-span-2 lg:col-span-4">
-          <Link href={session ? "/painel" : "/login"} className="btn btn-hot h-12 px-6">{session ? "Ir para a vitrine →" : "Testar agora, sem cadastro →"}</Link>
-          {!session && <span className="ml-3 text-sm text-mute">Na tela de login, entre como Marca, Criador ou Agência.</span>}
+          <Link href={session ? "/painel" : demoUrl} className="btn btn-hot h-12 px-6">{session ? "Ir para a vitrine →" : "Testar agora, sem cadastro →"}</Link>
+          {!session && <span className="ml-3 text-sm text-mute">Na tela de login da demonstração, entre como Marca, Criador ou Agência.</span>}
         </div>
       </section>
 
@@ -227,7 +229,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         {!session && !pre && (
           <p className="mt-5 text-sm text-white/85">
             Agência? <Link href="/cadastro?tipo=AGENCY" className="font-bold underline underline-offset-4">Cadastre seu time</Link>
-            {" "}· Só quer ver? <Link href="/login" className="font-bold underline underline-offset-4">Teste a demonstração</Link>
+            {" "}· Só quer ver? <Link href={demoUrl} className="font-bold underline underline-offset-4">Teste a demonstração</Link>
           </p>
         )}
       </section>

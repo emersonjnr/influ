@@ -1,4 +1,4 @@
-ALTER TYPE "public"."tx_type" ADD VALUE 'COMISSAO';--> statement-breakpoint
+ALTER TYPE "tx_type" ADD VALUE 'COMISSAO';--> statement-breakpoint
 CREATE TABLE "affiliate_programs" (
 	"id" text PRIMARY KEY NOT NULL,
 	"brand_id" text NOT NULL,
@@ -42,10 +42,10 @@ ALTER TABLE "social_accounts" ADD COLUMN "proof_url" text;--> statement-breakpoi
 ALTER TABLE "social_accounts" ADD COLUMN "proof_status" text;--> statement-breakpoint
 ALTER TABLE "social_accounts" ADD COLUMN "proof_note" text;--> statement-breakpoint
 ALTER TABLE "social_accounts" ADD COLUMN "proof_reviewed_at" timestamp with time zone;--> statement-breakpoint
-ALTER TABLE "affiliate_programs" ADD CONSTRAINT "affiliate_programs_brand_id_users_id_fk" FOREIGN KEY ("brand_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "challenge_entries" ADD CONSTRAINT "challenge_entries_challenge_id_challenges_id_fk" FOREIGN KEY ("challenge_id") REFERENCES "public"."challenges"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "challenge_entries" ADD CONSTRAINT "challenge_entries_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "challenges" ADD CONSTRAINT "challenges_brand_id_users_id_fk" FOREIGN KEY ("brand_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "affiliate_programs" ADD CONSTRAINT "affiliate_programs_brand_id_users_id_fk" FOREIGN KEY ("brand_id") REFERENCES "users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "challenge_entries" ADD CONSTRAINT "challenge_entries_challenge_id_challenges_id_fk" FOREIGN KEY ("challenge_id") REFERENCES "challenges"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "challenge_entries" ADD CONSTRAINT "challenge_entries_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "challenges" ADD CONSTRAINT "challenges_brand_id_users_id_fk" FOREIGN KEY ("brand_id") REFERENCES "users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "challenge_entry_user_idx" ON "challenge_entries" USING btree ("challenge_id","user_id");--> statement-breakpoint
 CREATE INDEX "challenge_entries_user_idx" ON "challenge_entries" USING btree ("user_id","created_at");--> statement-breakpoint
 CREATE INDEX "challenges_open_idx" ON "challenges" USING btree ("open","ends_at");--> statement-breakpoint

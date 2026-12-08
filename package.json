@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "bash tests/e2e/run.sh",
     "db:reset": "tsx src/db/seed-cli.ts",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "drizzle-kit generate && node tools/strip-public-schema.mjs",
     "db:migrate": "drizzle-kit migrate",
     "vercel-build": "drizzle-kit migrate && next build"
   },
