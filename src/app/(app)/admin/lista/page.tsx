@@ -62,7 +62,7 @@ export default async function AdminLista({ searchParams }: { searchParams: Promi
         </ActionForm>
         <ActionForm action={waitlistReviewAction} hidden={{ what: "recommended" }}>
           <SubmitButton className="btn btn-ghost btn-sm" pending="Aprovando…">⭐ Aprovar todos os recomendados</SubmitButton>
-          <p className="mt-1 text-xs text-mute">Recomendado = e-mail confirmado + 3.000 numa rede principal + perfil pelo menos 60% preenchido. Sementes também podem ser aprovados: entram como 🌱.</p>
+          <p className="mt-1 text-xs text-mute">Recomendado = e-mail confirmado + {MIN_MAIN_TEXT()} + perfil pelo menos 60% preenchido. Sementes também podem ser aprovados: entram como 🌱.</p>
         </ActionForm>
       </div>
 

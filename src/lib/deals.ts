@@ -11,11 +11,11 @@
 // ============================================================
 import "server-only";
 import { createHash } from "crypto";
-import { and, eq, gte, lte, asc, sql, inArray } from "drizzle-orm";
+import { and, eq, gte, lte, asc, sql, inArray, ne } from "drizzle-orm";
 import { db, deals, messages, users, transactions, reviews, influencerProfiles, brandProfiles, offers, campaigns } from "@/db";
 import type { Deal, Addon } from "@/db/schema";
 import { asaasEnabled, paymentsClosed, PAYMENTS_SOON } from "./asaas";
-import { RESULTS_AFTER_DAYS, BARTER_AUTO_CONFIRM_DAYS, barterFee, dealPrice, AUTO_RELEASE_DAYS, FEE_PERCENT, platformFee, MIN_DEAL_FEE, brl, canInteract, dateBR, PLATFORM_LABEL, MAX_STRIKES, CHAT_BLOCK_HOURS, REVIEW_CRITERIA, formatDuration, formatHours } from "./constants";
+import { RESULTS_AFTER_DAYS, BARTER_AUTO_CONFIRM_DAYS, barterFee, dealPrice, AUTO_RELEASE_DAYS, FEE_PERCENT, platformFee, dealFee, promoActive, PROMO_FREE_DEALS, MIN_DEAL_FEE, brl, canInteract, dateBR, PLATFORM_LABEL, MAX_STRIKES, CHAT_BLOCK_HOURS, REVIEW_CRITERIA, formatDuration, formatHours } from "./constants";
 import { summarizeScope, checkDelivery, moderateMessage } from "./ai";
 import { scrubContact, cleanText } from "./moderation";
 import type { CurrentUser } from "./auth";
@@ -282,13 +282,26 @@ function guardianClause(u: { birthDate: string | null; guardianName: string | nu
 O CONTRATADO é menor de idade (${age} anos) e é ${age < 16 ? "representado" : "assistido"} neste ato por ${u.guardianName} (${u.guardianRelation ?? "responsável legal"}), CPF ${cpf}, que também assina este contrato. A CONTRATANTE declara que o conteúdo pedido é adequado para um criador menor de idade (Estatuto da Criança e do Adolescente e Guia de Publicidade por Influenciadores do CONAR) e não envolve bebidas alcoólicas, apostas, tabaco, armas ou conteúdo adulto.`;
 }
 
+/**
+ * Promoção de lançamento: a parceria sai sem comissão se a marca OU o criador ainda não usou
+ * as PROMO_FREE_DEALS parcerias grátis (canceladas não contam). Decidido ao gerar o contrato.
+ */
+async function promoFor(d: Deal) {
+  if (!promoActive() || d.amount <= 0) return false;
+  const used = async (col: typeof deals.brandId | typeof deals.influencerId, uid: string) =>
+    (await db.select({ n: sql<number>`count(*)::int` }).from(deals)
+      .where(and(eq(col, uid), eq(deals.feeWaived, true), ne(deals.id, d.id), ne(deals.status, "CANCELADA"))))[0].n;
+  return (await used(deals.brandId, d.brandId)) < PROMO_FREE_DEALS || (await used(deals.influencerId, d.influencerId)) < PROMO_FREE_DEALS;
+}
+
 export async function generateContract(d: FullDeal, me: CurrentUser) {
   assertStatus(d, "NEGOCIACAO");
   const chat = await db.select().from(messages).where(eq(messages.dealId, d.id)).orderBy(asc(messages.createdAt));
   const names = { [d.influencerId]: d.influencer.name, [d.brandId]: d.brand.name };
   const history = chat.filter((m) => !m.isSystem).map((m) => `${names[m.senderId!] ?? "?"}: ${m.content}`).join("\n");
   const scope = (await summarizeScope(history, d.deliverables)) ?? d.deliverables;
-  const fee = platformFee(d.amount);
+  const feeWaived = await promoFor(d);
+  const fee = feeWaived ? 0 : platformFee(d.amount);
 
   const text = `CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE DIVULGAÇÃO DIGITAL
 Nº ${d.id.slice(0, 8).toUpperCase()} — intermediado pela plataforma Influ
@@ -311,7 +324,9 @@ CLÁUSULA 4 — VALOR E PAGAMENTO PROTEGIDO
 ${d.paymentType === "PERMUTA" ? "4.1. Remuneração exclusivamente em PERMUTA (ver 4.5)." : `4.1. Valor em dinheiro: ${brl(d.amount)}.
 4.2. A CONTRATANTE depositará o valor integral na Influ, que o manterá RETIDO até a conclusão da entrega.
 4.3. Após a entrega, a CONTRATANTE terá ${AUTO_RELEASE_DAYS} dias para aprovar ou contestar. Sem manifestação, o valor é liberado automaticamente.
-4.4. Do valor liberado, a Influ retém ${FEE_PERCENT}% (mínimo de ${brl(MIN_DEAL_FEE)}), ou seja ${brl(fee)}, a título de intermediação; o CONTRATADO recebe ${brl(d.amount - fee)}.`}${d.paymentType !== "DINHEIRO" ? `
+${feeWaived
+  ? `4.4. PROMOÇÃO DE LANÇAMENTO: nesta parceria a Influ não cobra comissão de intermediação; o CONTRATADO recebe o valor integral de ${brl(d.amount)}.`
+  : `4.4. Do valor liberado, a Influ retém ${FEE_PERCENT}% (mínimo de ${brl(MIN_DEAL_FEE)}), ou seja ${brl(fee)}, a título de intermediação; o CONTRATADO recebe ${brl(d.amount - fee)}.`}`}${d.paymentType !== "DINHEIRO" ? `
 4.5. PERMUTA: a CONTRATANTE entregará ao CONTRATADO: ${d.barterDescription}. Valor de mercado declarado pelas partes: ${brl(d.barterValue)}.
 4.6. Pela intermediação da permuta, a CONTRATANTE paga à Influ, em dinheiro e no ato do aceite, ${brl(barterFee(d.barterValue))}.
 4.7. A entrega da permuta é comprovada por (a) validação, pela CONTRATANTE, do código de permuta apresentado pelo CONTRATADO, ou (b) confirmação de recebimento pelo CONTRATADO no aplicativo. Se a CONTRATANTE registrar o envio e o CONTRATADO não se manifestar em ${BARTER_AUTO_CONFIRM_DAYS} dias, o recebimento é considerado confirmado.
@@ -345,9 +360,10 @@ Gerado em ${dateBR(new Date(), true)}.`;
   const { activeLink } = await import("./agency");
   const link = await activeLink(d.influencerId);
   await db.update(deals).set({
-    contractText: text, contractHash: hash, status: "CONTRATO_PENDENTE",
+    contractText: text, contractHash: hash, status: "CONTRATO_PENDENTE", feeWaived,
     agencyId: link?.splitPct ? link.agencyId : null, agencyPct: link?.splitPct ?? 0,
   }).where(eq(deals.id, d.id));
+  if (feeWaived) await systemMessage(d.id, "🎁 Promoção de lançamento: esta parceria sai sem comissão da Influ. O criador recebe o valor integral.");
   await systemMessage(d.id, `📄 ${me.name} gerou o contrato. Código de integridade: ${hash.slice(0, 16)}… Agora as duas partes precisam assinar.`);
 }
 
@@ -490,7 +506,7 @@ export async function submitDelivery(d: Deal, me: CurrentUser, url: string, note
 
 /** Libera o dinheiro retido para o influencer (descontando a taxa) */
 async function release(d: Deal, reason: string) {
-  const fee = platformFee(d.escrowAmount);
+  const fee = dealFee(d, d.escrowAmount);
   // parte da agência: % do valor total, combinada entre agência e influenciador e congelada no contrato
   const agencyCut = d.agencyId && d.agencyPct > 0 ? Math.round((d.escrowAmount * d.agencyPct) / 100) : 0;
   const net = d.escrowAmount - fee - agencyCut; // o que cai na carteira do influenciador
@@ -502,7 +518,7 @@ async function release(d: Deal, reason: string) {
       await tx.update(users).set({ balance: sql`${users.balance} + ${net}` }).where(eq(users.id, d.influencerId));
       await tx.insert(transactions).values([
         { userId: d.influencerId, dealId: d.id, type: "LIBERACAO", amount: net, description: agencyCut ? `Recebido: ${d.title} (já descontada a agência)` : `Recebido: ${d.title}` },
-        { userId: null, dealId: d.id, type: "TAXA", amount: fee, description: `Comissão Influ (${FEE_PERCENT}%)` },
+        ...(fee > 0 ? [{ userId: null, dealId: d.id, type: "TAXA" as const, amount: fee, description: `Comissão Influ (${FEE_PERCENT}%)` }] : []),
       ]);
       if (agencyCut) {
         await tx.update(users).set({ balance: sql`${users.balance} + ${agencyCut}` }).where(eq(users.id, d.agencyId!));
@@ -511,7 +527,7 @@ async function release(d: Deal, reason: string) {
     }
   });
   await systemMessage(d.id, d.escrowAmount > 0
-    ? `✅ ${reason} ${brl(net + agencyCut)} liberados para o influenciador (taxa Influ: ${brl(fee)}). Parceria concluída — avaliem um ao outro!`
+    ? `✅ ${reason} ${brl(net + agencyCut)} liberados para o influenciador (${fee ? `taxa Influ: ${brl(fee)}` : "sem comissão: promoção de lançamento"}). Parceria concluída — avaliem um ao outro!`
     : `✅ ${reason} Parceria em permuta concluída — avaliem um ao outro!`);
   await notify({
     userId: d.influencerId, kind: "RECEBIDO", dealId: d.id, link: link(d),
@@ -519,7 +535,7 @@ async function release(d: Deal, reason: string) {
     email: {
       subject: d.escrowAmount > 0 ? `💰 Você recebeu ${brl(net)} por "${d.title}"` : `🤝 Parceria concluída: "${d.title}"`,
       paragraphs: [`${esc(reason)}`, d.escrowAmount > 0
-        ? `<b>${brl(net)}</b> já estão no seu saldo da Influ (valor ${brl(d.escrowAmount)} − taxa Influ ${brl(fee)}${agencyCut ? ` − agência ${d.agencyPct}% ${brl(agencyCut)}` : ""}).`
+        ? `<b>${brl(net)}</b> já estão no seu saldo da Influ (valor ${brl(d.escrowAmount)}${fee ? ` − taxa Influ ${brl(fee)}` : ", sem comissão da Influ"}${agencyCut ? ` − agência ${d.agencyPct}% ${brl(agencyCut)}` : ""}).`
         : "Era uma parceria em permuta: o produto/serviço da marca já foi confirmado como recebido.",
         "Que tal avaliar a marca? Boas avaliações fazem seu perfil subir na vitrine."],
       cta: "Avaliar e ver meu saldo",

@@ -4,7 +4,7 @@ import { waitlistOpen } from "@/lib/waitlist";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { getSession } from "@/lib/auth";
-import { TIERS, TIER_INFO } from "@/lib/constants";
+import { TIERS, TIER_INFO, PROMO_FREE_DEALS, PROMO_UNTIL, promoActive } from "@/lib/constants";
 import { HeroBackdrop, HeroCards } from "@/components/hero";
 import { SuccessCases } from "@/components/success-cases";
 import { successCases } from "@/lib/cases";
@@ -70,7 +70,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-6 px-4 pb-6 pt-4 md:grid-cols-[1.15fr_1fr] md:gap-10">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/18 px-3 py-1 text-sm font-semibold backdrop-blur ring-1 ring-white/40">
-              <span className="size-2 rounded-full bg-[#7CFFB2] shadow-[0_0_10px_#7CFFB2]" /> {pre ? "Pré-lançamento · garanta seu lugar" : (busy ? `${stats.camps} campanhas abertas agora` : "Cadastro grátis · comissão só quando a parceria dá certo")}
+              <span className="size-2 rounded-full bg-[#7CFFB2] shadow-[0_0_10px_#7CFFB2]" /> {pre ? "Pré-lançamento · garanta seu lugar" : (promoActive() ? `Lançamento: suas ${PROMO_FREE_DEALS} primeiras parcerias sem comissão` : busy ? `${stats.camps} campanhas abertas agora` : "Cadastro grátis · comissão só quando a parceria dá certo")}
             </span>
             <h1 className="hero-title mt-5">
               Parceria<br />do seu <span className="hero-word">tamanho.</span>
@@ -216,6 +216,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <p className="mx-auto mt-3 max-w-[48ch] text-lg text-white/90">
           Crie o perfil em poucos minutos, encontre quem combina com você e feche com contrato e pagamento protegido.
         </p>
+        {promoActive() && (
+          <p className="mx-auto mt-4 w-fit rounded-full bg-white/20 px-4 py-1.5 text-sm font-bold ring-1 ring-white/40" data-testid="promo">
+            🎁 Suas {PROMO_FREE_DEALS} primeiras parcerias sem comissão, até {PROMO_UNTIL.split("-").reverse().join("/")}
+          </p>
+        )}
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           {session ? (
             <Link href="/painel" className="btn btn-white h-13 px-7 text-base">Abrir o painel →</Link>

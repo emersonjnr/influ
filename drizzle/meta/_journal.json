@@ -127,6 +127,13 @@
       "when": 1792527782090,
       "tag": "0017_semente_desafios_afiliados",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797451730595,
+      "tag": "0018_promo_lancamento_origem",
+      "breakpoints": true
     }
   ]
 }

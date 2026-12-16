@@ -188,7 +188,13 @@ export const BARTER_AUTO_CONFIRM_DAYS = 7;       // marca marcou "entregue" e o 
 /** Comissão mínima por parceria em dinheiro: protege as parcerias pequenas, em que a taxa do Pix comeria tudo */
 export const MIN_DEAL_FEE = 500; // R$ 5
 /** Comissão da Influ sobre o valor em dinheiro: 10% com mínimo de R$ 5 (nunca mais que o próprio valor) */
+/** Promoção de lançamento: as primeiras parcerias de cada conta (marca ou criador) sem comissão. */
+export const PROMO_FREE_DEALS = Number(process.env.PROMO_FREE_DEALS ?? 0); // desligada por padrão; o site de verdade liga com PROMO_FREE_DEALS=2
+export const PROMO_UNTIL = process.env.PROMO_UNTIL || "2027-03-31"; // AAAA-MM-DD, último dia (inclusive)
+export const promoActive = (now = new Date()) => PROMO_FREE_DEALS > 0 && now <= new Date(`${PROMO_UNTIL}T23:59:59-03:00`);
 export const platformFee = (amount: number) => (amount > 0 ? Math.min(amount, Math.max(MIN_DEAL_FEE, Math.round((amount * FEE_PERCENT) / 100))) : 0);
+/** Comissão de uma parceria: zero quando ela entrou na promoção de lançamento. */
+export const dealFee = (d: { amount: number; feeWaived?: boolean | null }, base = d.amount) => (d.feeWaived ? 0 : platformFee(base));
 /** Taxa da Influ sobre a permuta (mesmo % da comissão, cobrada em dinheiro da marca no momento do acordo) */
 export const barterFee = (value: number) => (value > 0 ? Math.max(BARTER_MIN_FEE, Math.round((value * FEE_PERCENT) / 100)) : 0);
 /** Como mostrar o valor de uma parceria: "R$ 300", "Permuta R$ 200" ou "R$ 300 + permuta R$ 200" */
