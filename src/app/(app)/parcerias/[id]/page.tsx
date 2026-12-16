@@ -11,7 +11,7 @@ import { loadDeal, type FullDeal } from "@/lib/deals";
 import { activeLink, actAs, type Actor } from "@/lib/agency";
 import { SplitPreview } from "@/components/split-preview";
 import { PaymentFields } from "@/components/payment-fields";
-import { AUTO_RELEASE_DAYS, DEAL_STEPS, FEE_PERCENT, PLATFORM_LABEL, PLATFORMS, REVIEW_CRITERIA, STATUS_INFO, brl, dateBR, barterFee, dealPrice, platformFee } from "@/lib/constants";
+import { AUTO_RELEASE_DAYS, DEAL_STEPS, FEE_PERCENT, PLATFORM_LABEL, PLATFORMS, REVIEW_CRITERIA, STATUS_INFO, brl, dateBR, barterFee, dealPrice, platformFee, dealFee } from "@/lib/constants";
 import { Avatar, Medal, StatusPill } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import * as A from "@/app/actions";
@@ -154,7 +154,7 @@ function Box({ title, children, tone = "panel" }: { title: string; children: Rea
 
 function NextStep({ d, me, iAmBrand }: { d: FullDeal; me: CurrentUser; iAmBrand: boolean }) {
   const h = { dealId: d.id };
-  const fee = platformFee(d.amount);
+  const fee = dealFee(d);
   switch (d.status) {
     case "NEGOCIACAO":
       return (
@@ -343,7 +343,9 @@ function Terms({ d }: { d: FullDeal }) {
         {d.paymentType !== "DINHEIRO" && <><dt className="text-mute">Permuta</dt><dd>{d.barterDescription}</dd></>}
         <dt className="text-mute">Rede</dt><dd>{PLATFORM_LABEL[d.platform] ?? d.platform}</dd>
         <dt className="text-mute">Prazo</dt><dd>{d.deadline ? dateBR(d.deadline) : "15 dias após depósito"}</dd>
-        <dt className="text-mute">Influ ({FEE_PERCENT}%)</dt><dd>{brl(platformFee(d.amount))}</dd>
+        {d.feeWaived
+          ? <><dt className="text-mute">Comissão Influ</dt><dd className="font-semibold text-jade">🎁 grátis (promoção)</dd></>
+          : <><dt className="text-mute">Influ ({FEE_PERCENT}%)</dt><dd>{brl(platformFee(d.amount))}</dd></>}
       </dl>
       <p className="mt-3 whitespace-pre-line border-t border-line pt-3 text-sm text-ink-soft">{d.deliverables}</p>
       {d.campaign && <Link href={`/campanhas/${d.campaign.id}`} className="mt-3 block text-sm font-semibold text-plum underline">Ver campanha original</Link>}

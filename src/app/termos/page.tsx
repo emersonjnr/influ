@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalShell } from "@/components/legal-shell";
 import { LEGAL } from "@/lib/legal";
-import { FEE_PERCENT, AUTO_RELEASE_DAYS, MAX_STRIKES, BARTER_AUTO_CONFIRM_DAYS, brl, BARTER_MIN_FEE, MIN_DEAL_FEE } from "@/lib/constants";
+import { PROMO_FREE_DEALS, PROMO_UNTIL, promoActive, FEE_PERCENT, AUTO_RELEASE_DAYS, MAX_STRIKES, BARTER_AUTO_CONFIRM_DAYS, brl, BARTER_MIN_FEE, MIN_DEAL_FEE } from "@/lib/constants";
 
 export const metadata: Metadata = { title: "Termos de Uso" };
 
@@ -65,6 +65,7 @@ export default function TermsPage() {
       <h2 id="taxas">6. Taxas e serviços pagos</h2>
       <ul>
         <li><b>Comissão por parceria concluída:</b> {FEE_PERCENT}% do valor em dinheiro, com mínimo de {brl(MIN_DEAL_FEE)} por parceria, descontado no momento da liberação. O valor que o criador recebe aparece no contrato antes da assinatura.</li>
+        {promoActive() && <li><b>Promoção de lançamento:</b> até {PROMO_UNTIL.split("-").reverse().join("/")}, as {PROMO_FREE_DEALS} primeiras parcerias em dinheiro de cada conta (marca ou criador) saem sem comissão. Parcerias canceladas não contam. A promoção fica registrada no contrato de cada parceria.</li>}
         <li><b>Agências:</b> quando o criador é gerenciado por uma agência, a parte da agência é a porcentagem que <b>criador e agência aceitaram</b> na plataforma, e é separada na liberação.</li>
         <li><b>Destaque</b> (perfil ou campanha em evidência) e <b>pacotes de créditos</b> são pagos à parte, com preço mostrado antes da compra. Créditos extras não expiram. Quem compra destaque também pode aparecer em cards marcados como <b>&ldquo;Patrocinado&rdquo;</b> entre os resultados de quem é do mesmo nível ou vizinho.</li>
         <li><b>Plano Pro</b> (opcional): mensalidade debitada do saldo da carteira, com os limites e recursos mostrados em <Link href="/planos" className="font-semibold text-brand-deep underline">Planos</Link>. Renova sozinho a cada 30 dias enquanto houver saldo e a renovação estiver ligada; você pode desligar a qualquer momento, e o Pro vale até o fim do período pago. Sem saldo, a conta volta ao plano Grátis sem perder dados. O plano não muda a comissão nem dá preferência em parcerias.</li>

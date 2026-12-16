@@ -2,7 +2,7 @@
 // Server Actions: funções que rodam no servidor e são chamadas direto pelos formulários.
 // Cada uma valida a entrada, aplica a regra de negócio e devolve { error } ou { ok }.
 import bcrypt from "bcryptjs";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
@@ -147,6 +147,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
     if (fd.get("terms") !== "on") return { error: "Para criar a conta, aceite os Termos de Uso e a Política de Privacidade." };
     const accepted = { termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() };
     const referrer = await findReferrer(str(fd, "ref"));
+    const signupSource = (await cookies()).get("influ_origem")?.value ?? (referrer ? "indicacao" : null);
     const exists = await db.query.users.findFirst({ where: eq(users.email, base.email.toLowerCase()) });
     if (exists) return { error: "Já existe uma conta com esse e-mail." };
 
@@ -156,7 +157,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
       const id = await db.transaction(async (tx) => {
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
-          name: base.name, role: "AGENCY", city: base.city, state: base.state, ...accepted, referredById: referrer?.id ?? null,
+          name: base.name, role: "AGENCY", city: base.city, state: base.state, ...accepted, referredById: referrer?.id ?? null, signupSource,
         }).returning();
         await tx.insert(agencyProfiles).values({
           userId: u.id, agencyName, description: cleanText(str(fd, "description")), website: safeHttpUrl(str(fd, "website")), inviteCode: newInviteCode(),
@@ -186,7 +187,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
           name: base.name, role: "INFLUENCER", city: base.city, state: base.state, ...accepted, birthDate, ...guardian,
-          referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0,
+          referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0, signupSource,
         }).returning();
         await tx.insert(influencerProfiles).values({
           userId: u.id, handle,
@@ -213,7 +214,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
         const [u] = await tx.insert(users).values({
           email: base.email.toLowerCase(), passwordHash: await bcrypt.hash(base.password, 10),
           name: base.name, role: "BRAND", city: base.city, state: base.state, ...accepted,
-          referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0,
+          referredById: referrer?.id ?? null, extraCredits: referrer ? REFERRAL_WELCOME : 0, signupSource,
         }).returning();
         await tx.insert(brandProfiles).values({
           userId: u.id, companyName: str(fd, "companyName"), segment: str(fd, "segment") || "lifestyle",

@@ -30,6 +30,11 @@ export default async function Admin() {
       (select coalesce(sum(escrow_amount),0)::int from deals) as held,
       (select count(*)::int from users where role <> 'ADMIN') as users,
       (select count(*)::int from messages where flagged) as flagged`);
+  // de onde vêm os cadastros (?origem=panfleto no QR, indicação, direto)
+  const origins = await q<{ origem: string; role: string; n: number; deals: number }>(sql`
+    select coalesce(u.signup_source, 'direto') as origem, u.role::text as role, count(*)::int as n,
+      count(*) filter (where exists (select 1 from deals d where (d.brand_id = u.id or d.influencer_id = u.id) and d.paid_at is not null))::int as deals
+    from users u where u.role <> 'ADMIN' group by 1, 2 order by 3 desc`);
   const byStatus = await q<{ status: DealStatus; n: number }>(sql`select status, count(*)::int as n from deals group by status`);
   const infTiers = await q<{ tier: Tier; n: number }>(sql`select tier, count(*)::int as n from influencer_profiles group by tier`);
   const brandTiers = await q<{ tier: Tier; n: number }>(sql`select tier, count(*)::int as n from brand_profiles group by tier`);
@@ -62,6 +67,25 @@ export default async function Admin() {
         <Kpi label="Pacotes de candidaturas vendidos" value={brl(m.creditRevenue)} money />
         <Kpi label="Mensagens bloqueadas p/ desvio" value={String(m.flagged)} />
       </dl>
+
+      <section className="panel p-5" data-testid="origins">
+        <h2 className="text-xl font-bold">De onde vêm os cadastros</h2>
+        <p className="mt-1 text-sm text-mute">Use links com <code>?origem=</code> (ex.: o QR do panfleto aponta para <code>/?origem=panfleto</code>). &quot;Com parceria paga&quot; mostra quem já fechou negócio.</p>
+        {origins.length === 0 ? <p className="mt-3 text-sm text-mute">Nenhum cadastro ainda.</p> : (
+          <table className="mt-3 w-full text-sm">
+            <thead><tr className="text-left text-mute"><th className="py-1">Origem</th><th>Tipo</th><th className="text-right">Cadastros</th><th className="text-right">Com parceria paga</th></tr></thead>
+            <tbody>
+              {origins.map((o) => (
+                <tr key={o.origem + o.role} className="border-t border-line">
+                  <td className="py-1.5 font-semibold">{o.origem}</td>
+                  <td>{({ BRAND: "Marca", INFLUENCER: "Criador", AGENCY: "Agência" } as Record<string, string>)[o.role] ?? o.role}</td>
+                  <td className="text-right">{o.n}</td><td className="text-right">{o.deals}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
       <section>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">

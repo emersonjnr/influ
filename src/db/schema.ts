@@ -77,6 +77,7 @@ export const users = pgTable("users", {
   // Indique e ganhe
   referralCode: text("referral_code").unique(),
   referredById: text("referred_by_id"),
+  signupSource: text("signup_source"), // de onde veio o cadastro (?origem=panfleto, instagram…)
   referralRewardedAt: timestamp("referral_rewarded_at", { withTimezone: true }), // quando quem indicou ganhou o bônus
   // LGPD: versão dos Termos/Privacidade que a pessoa aceitou (muda a versão → pedimos aceite de novo)
   termsVersion: text("terms_version"),
@@ -361,6 +362,7 @@ export const deals = pgTable("deals", {
 
   // escrow (pagamento retido)
   escrowAmount: integer("escrow_amount").default(0).notNull(),
+  feeWaived: boolean("fee_waived").default(false).notNull(), // promoção de lançamento: parceria sem comissão (congelado no contrato)
   paidAt: timestamp("paid_at", { withTimezone: true }),
 
   // entrega
