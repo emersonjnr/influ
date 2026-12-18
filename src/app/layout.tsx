@@ -6,7 +6,10 @@ export const metadata: Metadata = {
   title: { default: "Influ — influenciadores e marcas do seu tamanho", template: "%s · Influ" },
   description: "Encontre a parceria certa, negocie com contrato e receba com pagamento protegido.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
   appleWebApp: { capable: true, title: "Influ", statusBarStyle: "default" },
   // em modo demonstração, o Google não indexa o site
   ...(process.env.DEMO_MODE === "1" ? { robots: { index: false, follow: false } } : {}),
