@@ -59,7 +59,7 @@ export default function PrivacyPage() {
       <p><b>Não vendemos dados pessoais.</b> Compartilhamos apenas o necessário com:</p>
       <ul>
         <li><b>A outra parte da parceria</b> (e a agência autorizada), para que a parceria aconteça.</li>
-        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), conexão de redes sociais (Meta/Instagram e Threads, TikTok, Google/YouTube, Twitch e Pinterest, só quando você conecta), inteligência artificial (Groq), monitoramento de erros (Sentry, quando ativo) e pagamentos (Asaas, que recebe nome, CPF/CNPJ e e-mail de quem paga e a chave Pix de quem saca). Eles só podem usar os dados para prestar o serviço à Influ.</li>
+        <li><b>Prestadores que fazem a Influ funcionar:</b> hospedagem do site (Vercel), banco de dados (Neon), armazenamento de imagens (Cloudflare), envio de e-mails (Resend), mensagens de WhatsApp (Meta), conexão de redes sociais (Meta/Instagram e Threads, TikTok, Google/YouTube, Twitch e Pinterest, só quando você conecta), inteligência artificial (Microsoft Azure AI Foundry e Groq), monitoramento de erros (Sentry, quando ativo) e pagamentos (Asaas, que recebe nome, CPF/CNPJ e e-mail de quem paga e a chave Pix de quem saca). Eles só podem usar os dados para prestar o serviço à Influ.</li>
         <li><b>Autoridades</b>, quando houver obrigação legal ou ordem judicial.</li>
       </ul>
 
