@@ -36,6 +36,11 @@ try:
         p.screenshot(path=O + "01-redes-conectadas.png", full_page=True)
         rows = q(f"select platform||':'||followers||':'||verified from social_accounts where user_id='{lari}' and verified order by platform")
         assert rows == "INSTAGRAM:18400:true\nTIKTOK:91000:true\nYOUTUBE:52300:true", rows
+        # Instagram também traz engajamento (últimos posts) e público oficial (insights)
+        aud = q(f"select engagement_rate||':'||engagement_source||':'||audience_source||':'||audience_female_pct||':'||audience_top_city from influencer_profiles where user_id='{lari}'")
+        assert aud == "5:INSTAGRAM:INSTAGRAM:73:São Vicente (52%)", aud
+        ages = q(f"select audience_ages->>'25-34' || ':' || (audience_ages->>'45+') from influencer_profiles where user_id='{lari}'")
+        assert ages == "45:10", ages; print("engajamento e público do Instagram ✓")
         tok = q(f"select access_token from social_accounts where user_id='{lari}' and platform='TIKTOK'")
         assert tok.startswith("v1:") and "tok-" not in tok, "token não está criptografado"
         # streaming e demais redes com API oficial: Twitch, Threads e Pinterest

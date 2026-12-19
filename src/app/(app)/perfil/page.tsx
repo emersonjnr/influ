@@ -2,13 +2,16 @@ import { requireUser } from "@/lib/auth";
 import { AGE_BANDS, NICHES, SOCIAL_FIELDS, SOCIAL_LABEL, STATES } from "@/lib/constants";
 import { ActionForm, ChipGroup, SubmitButton } from "@/components/forms";
 import { ImageInput } from "@/components/image-input";
-import { updateProfileAction, whatsappAction } from "@/app/actions";
+import { audiencePrintAction, updateProfileAction, whatsappAction } from "@/app/actions";
+import { audienceSourceLabel } from "@/lib/audience";
+import { visionEnabled } from "@/lib/ai";
 
 export const metadata = { title: "Meu painel" };
 
 export default async function PerfilDados() {
   const me = await requireUser();
   const inf = me.influencer, br = me.brand;
+  const fromIg = inf?.audienceSource === "INSTAGRAM";
   return (
     <div className="flex flex-col gap-4">
     <ActionForm action={updateProfileAction} className="panel flex flex-col gap-6 p-5 sm:p-7">
@@ -29,7 +32,7 @@ export default async function PerfilDados() {
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="field"><span>@ principal</span><input name="handle" className="input" defaultValue={inf.handle} /></label>
-              <label className="field"><span>Engajamento médio (%)</span><input name="engagement" className="input" defaultValue={String(inf.engagementRate).replace(".", ",")} /></label>
+              <label className="field"><span>Engajamento médio (%){inf.engagementSource === "INSTAGRAM" && <span className="ml-1 text-xs font-bold text-jade">✓ Instagram</span>}</span><input name="engagement" className="input" disabled={inf.engagementSource === "INSTAGRAM"} defaultValue={String(inf.engagementRate).replace(".", ",")} /></label>
               <label className="field"><span>Preço a partir de (R$)</span><input name="priceFrom" className="input" defaultValue={(inf.priceFrom / 100).toFixed(0)} /></label>
             </div>
             <label className="field"><span>Bio</span><textarea name="bio" className="input" defaultValue={inf.bio} /></label>
@@ -66,9 +69,10 @@ export default async function PerfilDados() {
       )}
 
       {inf && (
-        <fieldset>
+        <fieldset disabled={fromIg}>
           <legend className="display mb-1 text-lg font-bold">Seu público</legend>
-          <p className="mb-3 text-sm text-mute">Copie dos dados da sua conta profissional (Insights). É o que as marcas mais perguntam e aparece nas suas Estatísticas.</p>
+          <p className="mb-1 text-sm text-mute">É o que as marcas mais perguntam e aparece nas suas Estatísticas.{!fromIg && visionEnabled() && <> Sem digitar: <a href="#print-publico" className="font-semibold text-plum underline">envie um print do Instagram</a> e a gente preenche.</>}</p>
+          <p className="mb-3 text-xs font-semibold text-ink-soft" data-testid="audience-source">{audienceSourceLabel(inf.audienceSource, inf.audienceUpdatedAt)}</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="field"><span>% do público feminino</span><input name="audienceFemalePct" className="input" inputMode="numeric" defaultValue={inf.audienceFemalePct ?? ""} placeholder="68" /></label>
             <label className="field sm:col-span-2"><span>Cidade principal</span><input name="audienceTopCity" className="input" defaultValue={inf.audienceTopCity ?? ""} placeholder="Joinville/SC (41%)" /></label>
@@ -86,6 +90,20 @@ export default async function PerfilDados() {
 
       <SubmitButton pending="Salvando…">Salvar</SubmitButton>
     </ActionForm>
+
+    {inf && !fromIg && visionEnabled() && (
+      <ActionForm action={audiencePrintAction} className="panel flex flex-col gap-3 p-5 sm:p-7" >
+        <h2 id="print-publico" className="display scroll-mt-24 text-lg font-bold">📷 Preencha seu público com um print</h2>
+        <p className="-mt-2 text-sm text-ink-soft">No app do Instagram, abra <b>Painel profissional → Seguidores</b> (ou <b>Visão geral → Seguidores totais</b>) e tire prints das partes <b>Principais cidades</b>, <b>Faixa etária</b> e <b>Gênero</b>. A gente lê e preenche tudo para você.</p>
+        <div className="grid grid-cols-3 gap-3 sm:max-w-md">
+          <ImageInput name="print1" label="Print 1" maxPx={2200} />
+          <ImageInput name="print2" label="Print 2" maxPx={2200} />
+          <ImageInput name="print3" label="Print 3" maxPx={2200} />
+        </div>
+        <p className="rounded-xl bg-bg p-3 text-xs text-ink-soft">🔜 <b>Estamos automatizando:</b> em breve, ao conectar seu Instagram em <a href="/perfil/redes" className="underline">Redes sociais</a>, seu público e engajamento serão preenchidos e atualizados sozinhos. Os prints ficam guardados para a equipe da Influ conferir. O Instagram só mostra esses dados para contas profissionais com 100 seguidores ou mais.</p>
+        <SubmitButton className="btn self-start" pending="Lendo os prints…">Ler prints e preencher</SubmitButton>
+      </ActionForm>
+    )}
 
     {/* WhatsApp: só com número + consentimento explícito (LGPD e regras do WhatsApp) */}
     <ActionForm action={whatsappAction} className="panel flex flex-col gap-3 p-5 sm:p-7">

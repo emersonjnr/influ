@@ -189,6 +189,11 @@ export const influencerProfiles = pgTable("influencer_profiles", {
   audienceTopCity: text("audience_top_city"),// ex: "Joinville/SC (41%)"
   audienceFemalePct: integer("audience_female_pct"),  // % do público feminino (filtro "sexo")
   audienceAges: jsonb("audience_ages").$type<Record<string, number>>().default({}).notNull(), // faixa etária -> %
+  // de onde veio o público: MANUAL (digitado), PRINT (lido pela IA de prints do Instagram) ou INSTAGRAM (API oficial)
+  audienceSource: text("audience_source"),
+  audienceProofUrls: jsonb("audience_proof_urls").$type<string[]>().default([]).notNull(), // prints enviados (o admin confere)
+  audienceUpdatedAt: timestamp("audience_updated_at", { withTimezone: true }),
+  engagementSource: text("engagement_source"), // MANUAL ou INSTAGRAM (média dos últimos posts pela API)
   profileViews: integer("profile_views").default(0).notNull(),
   rating: real("rating").default(0).notNull(),
   reviewsCount: integer("reviews_count").default(0).notNull(),

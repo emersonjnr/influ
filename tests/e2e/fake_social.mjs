@@ -35,6 +35,14 @@ http.createServer(async (req, res) => {
   if (p === "/telegram/getChatAdministrators") return json(res, { ok: true, result: [{ user: { username: "InfluTesteBot" } }] });
   if (p === "/telegram/getChatMemberCount") return json(res, { ok: true, result: followers.tg });
   if (p === "/instagram/me") return json(res, { user_id: "17841400000", username: "larimonteiro", followers_count: followers.ig, follows_count: 300, media_count: 240, account_type: "MEDIA_CREATOR" });
+  // engajamento: 12 posts com 800 curtidas + 120 comentários → 920 / 18.400 = 5%
+  if (p === "/instagram/media") return json(res, { data: Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, like_count: 800, comments_count: 120 })) });
+  // público oficial (instagram_business_manage_insights): contagens por idade, gênero e cidade
+  if (p === "/instagram/insights") {
+    const b = u.searchParams.get("breakdown");
+    const rows = { age: { "18-24": 2000, "25-34": 4500, "35-44": 2500, "45-54": 700, "55-64": 300 }, gender: { F: 7200, M: 2600, U: 200 }, city: { "São Vicente, São Paulo": 3200, "Santos, São Paulo": 2100, "Praia Grande, São Paulo": 900 } }[b] ?? {};
+    return json(res, { data: [{ name: "follower_demographics", period: "lifetime", total_value: { breakdowns: [{ dimension_keys: [b], results: Object.entries(rows).map(([k, v]) => ({ dimension_values: [k], value: v })) }] } }] });
+  }
   if (p === "/tiktok/me") return json(res, { data: { user: { open_id: "tt-open-1", username: "larimonteiro", display_name: "Lari", follower_count: followers.tt, following_count: 120, likes_count: 2300000, video_count: 310 } }, error: { code: "ok" } });
   json(res, { error: `rota falsa não implementada: ${p}` }, 404);
 }).listen(PORT, () => console.log(`Redes falsas em http://127.0.0.1:${PORT}`));
