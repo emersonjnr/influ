@@ -1,8 +1,11 @@
 // ============================================================
-// Camada de IA do Influ (Groq — API compatível com OpenAI)
+// Camada de IA do Influ
+//
+// Provedor principal: Microsoft Foundry (modelo gpt-6-luna, barato e rápido).
+// Reserva: Groq (grátis). Se o Foundry falhar ou não estiver configurado, tenta o Groq.
 //
 // Regra de ouro: TODA função de IA tem um "plano B" sem IA.
-// Se a chave não estiver configurada ou a API falhar, o app
+// Se nenhuma chave estiver configurada ou as APIs falharem, o app
 // continua funcionando com regras simples. Isso é essencial
 // numa demo para investidor: nada pode quebrar ao vivo.
 // ============================================================
@@ -12,39 +15,69 @@ import type { Tier } from "@/db/schema";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 
-export const aiEnabled = () => Boolean(process.env.GROQ_API_KEY);
+const foundryOn = () => Boolean(process.env.AZURE_FOUNDRY_RESOURCE && process.env.AZURE_FOUNDRY_API_KEY);
+const groqOn = () => Boolean(process.env.GROQ_API_KEY);
+export const aiEnabled = () => foundryOn() || groqOn();
 
 type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
+type ChatOpts = { json?: boolean; fast?: boolean; timeoutMs?: number; maxTokens?: number };
 
-/** Chamada genérica ao modelo. Retorna null em qualquer falha. */
-export async function groq(messages: ChatMsg[], opts: { json?: boolean; fast?: boolean; timeoutMs?: number; maxTokens?: number } = {}) {
-  if (!aiEnabled()) return null;
-  const model = opts.fast
-    ? process.env.GROQ_FAST_MODEL || "llama-3.1-8b-instant"
-    : process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+/** Uma chamada no formato chat completions (OpenAI). Retorna null em qualquer falha. */
+async function chatCall(name: string, url: string, key: string, body: Record<string, unknown>, timeoutMs: number) {
   try {
-    const res = await fetch(GROQ_URL, {
+    const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.3,
-        max_tokens: opts.maxTokens ?? 1200,
-        ...(opts.json ? { response_format: { type: "json_object" } } : {}),
-      }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 20000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
-      console.error("[IA] Groq respondeu", res.status, await res.text());
+      console.error(`[IA] ${name} respondeu`, res.status, (await res.text()).slice(0, 300));
       return null;
     }
     const data = await res.json();
-    return (data.choices?.[0]?.message?.content as string) ?? null;
+    return (data.choices?.[0]?.message?.content as string) || null;
   } catch (e) {
-    console.error("[IA] falha:", (e as Error).message);
+    console.error(`[IA] ${name} falhou:`, (e as Error).message);
     return null;
   }
+}
+
+/** Foundry: gpt-6-luna raciocina antes de responder (sem temperature; max_completion_tokens inclui o raciocínio). */
+function foundry(messages: ChatMsg[], opts: ChatOpts, timeoutMs: number) {
+  const url = `https://${process.env.AZURE_FOUNDRY_RESOURCE}.openai.azure.com/openai/v1/chat/completions`;
+  const effort = opts.fast ? "none" : "low";
+  return chatCall("Foundry", url, process.env.AZURE_FOUNDRY_API_KEY!, {
+    model: opts.fast ? process.env.AI_FAST_MODEL || process.env.AI_MODEL || "gpt-6-luna" : process.env.AI_MODEL || "gpt-6-luna",
+    messages,
+    reasoning_effort: effort,
+    max_completion_tokens: (opts.maxTokens ?? 1200) + (effort === "none" ? 0 : 1000),
+    ...(opts.json ? { response_format: { type: "json_object" } } : {}),
+  }, timeoutMs);
+}
+
+function groqCall(messages: ChatMsg[], opts: ChatOpts, timeoutMs: number) {
+  return chatCall("Groq", GROQ_URL, process.env.GROQ_API_KEY!, {
+    model: opts.fast ? process.env.GROQ_FAST_MODEL || "llama-3.1-8b-instant" : process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+    messages,
+    temperature: 0.3,
+    max_tokens: opts.maxTokens ?? 1200,
+    ...(opts.json ? { response_format: { type: "json_object" } } : {}),
+  }, timeoutMs);
+}
+
+/** Chamada genérica ao modelo: Foundry primeiro, Groq de reserva. Retorna null em qualquer falha. */
+export async function groq(messages: ChatMsg[], opts: ChatOpts = {}) {
+  if (!aiEnabled()) return null;
+  const timeoutMs = opts.timeoutMs ?? 20000;
+  const started = Date.now();
+  if (foundryOn()) {
+    const out = await foundry(messages, opts, timeoutMs);
+    if (out) return out;
+  }
+  const left = timeoutMs - (Date.now() - started);
+  if (groqOn() && left > 1500) return groqCall(messages, opts, left);
+  return null;
 }
 
 async function groqJson<T>(messages: ChatMsg[], opts: { fast?: boolean; timeoutMs?: number } = {}): Promise<T | null> {
