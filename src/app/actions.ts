@@ -232,6 +232,7 @@ export async function signupAction(_: ActionState, fd: FormData): Promise<Action
 }
 
 // ======================= PERFIL =======================
+const sortedJson = (o: Record<string, number>) => JSON.stringify(Object.entries(o).sort(([x], [y]) => x.localeCompare(y)));
 function audienceFields(fd: FormData) {
   const pctRaw = str(fd, "audienceFemalePct").replace(/\D/g, "");
   const female = pctRaw ? Math.max(0, Math.min(100, Number(pctRaw))) : null;
@@ -269,16 +270,23 @@ export async function updateProfileAction(_: ActionState, fd: FormData): Promise
       name: str(fd, "name") || me.name, city: str(fd, "city") || null, state: str(fd, "state") || null, avatarUrl, coverUrl,
     }).where(eq(users.id, me.id));
     if (me.influencer) {
+      const inf = me.influencer;
+      // público: % feminino e faixa etária alimentam as Estatísticas e os filtros "sexo" e "idade".
+      // Vindo da API do Instagram, fica travado; editado à mão, deixa de ser "lido do print".
+      const aud = { ...audienceFields(fd), audienceTopCity: str(fd, "audienceTopCity") || null };
+      const audChanged = aud.audienceFemalePct !== inf.audienceFemalePct || aud.audienceTopCity !== inf.audienceTopCity
+        || sortedJson(aud.audienceAges) !== sortedJson(inf.audienceAges ?? {});
+      const audPatch = inf.audienceSource === "INSTAGRAM" ? {}
+        : audChanged ? { ...aud, audienceSource: "MANUAL", audienceUpdatedAt: new Date() } : {};
+      const eng = Number(str(fd, "engagement").replace(",", "."));
       // seguidores, redes e nível vêm da aba "Redes sociais" (syncFollowers)
       await db.update(influencerProfiles).set({
         handle: str(fd, "handle"), bio: cleanText(str(fd, "bio")), niches: list(fd, "niches"),
         contentTypes: str(fd, "contentTypes").split(",").map((x) => x.trim()).filter(Boolean),
-        engagementRate: Number(str(fd, "engagement").replace(",", ".")) || me.influencer.engagementRate,
-        priceFrom: toCents(fd.get("priceFrom")) || me.influencer.priceFrom,
-        // público: % feminino e faixa etária alimentam as Estatísticas e os filtros "sexo" e "idade"
-        ...audienceFields(fd),
-        audienceTopCity: str(fd, "audienceTopCity") || null,
-      }).where(eq(influencerProfiles.id, me.influencer.id));
+        ...(inf.engagementSource === "INSTAGRAM" ? {} : { engagementRate: eng || inf.engagementRate, ...(eng && eng !== inf.engagementRate ? { engagementSource: "MANUAL" } : {}) }),
+        priceFrom: toCents(fd.get("priceFrom")) || inf.priceFrom,
+        ...audPatch,
+      }).where(eq(influencerProfiles.id, inf.id));
     }
     if (me.brand) {
       const budget = toCents(fd.get("monthlyBudget")) || me.brand.monthlyBudget;
@@ -1450,6 +1458,58 @@ export async function payCommissionsAction(_: ActionState): Promise<ActionState>
     const r = await AFF.payCommissions(me);
     revalidatePath("/afiliados");
     return { ok: `${brl(r.total)} em comissões pagas para ${r.creators} criador(es).` };
+  });
+}
+
+// ======================= PÚBLICO PELO PRINT =======================
+// O criador manda 1 a 3 prints da tela "Público" do Instagram; a IA lê e preenche gênero, idade e cidade.
+export async function audiencePrintAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const me = await requireUser("INFLUENCER");
+    const inf = me.influencer!;
+    if (inf.audienceSource === "INSTAGRAM") return { error: "Seu público já vem direto do Instagram conectado." };
+    const { readAudiencePrints, visionEnabled } = await import("@/lib/ai");
+    if (!visionEnabled()) return { error: "A leitura automática está fora do ar agora. Preencha os campos à mão, por favor." };
+    const files = ["print1", "print2", "print3"].map((k) => fd.get(k)).filter((f): f is File => f instanceof File && f.size > 0);
+    if (!files.length) return { error: "Envie pelo menos um print da tela de Público do Instagram." };
+    const urls: string[] = [];
+    const images: { mime: string; b64: string }[] = [];
+    for (const f of files) {
+      const u = await saveImage(me.id, f); // valida tipo e tamanho
+      if (!u) continue;
+      urls.push(u);
+      images.push({ mime: f.type, b64: Buffer.from(await f.arrayBuffer()).toString("base64") });
+    }
+    const read = await readAudiencePrints(images);
+    if (!read) return { error: "Não conseguimos ler os prints agora. Tente de novo em instantes ou preencha à mão." };
+    const { normalize, sane, saveAudience } = await import("@/lib/audience");
+    const a = normalize(read);
+    if (!read.isInstagramAudience || !sane(a)) {
+      return { error: "Esses prints não parecem ser da tela de Público do Instagram. Abra Painel profissional → Seguidores e tire o print das cidades, idade e gênero." };
+    }
+    await saveAudience(inf.id, a, "PRINT", { proofUrls: urls });
+    const { notifyAdmins } = await import("@/lib/notify");
+    await notifyAdmins({ kind: "CONTA", group: true, link: "/admin/conferencias", title: "Prints de público lidos pela IA", body: `${me.name} preencheu o público pelo print.` });
+    revalidatePath("/perfil");
+    revalidatePath(`/influenciadores/${me.id}`);
+    const parts = [a.femalePct != null ? `${a.femalePct}% mulheres` : null, Object.keys(a.ages).length ? "faixa etária" : null, a.topCity ? `cidade principal ${a.topCity}` : null].filter(Boolean);
+    return { ok: `Pronto! Lemos ${parts.join(", ")}. Confira abaixo e, se algo estiver errado, corrija e salve.` };
+  });
+}
+
+/** Admin: descarta um público lido de print que não confere (volta a ficar em branco) */
+export async function discardAudiencePrintAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return guard(async () => {
+    await requireUser("ADMIN");
+    const [p] = await db.update(influencerProfiles).set({
+      audienceSource: null, audienceFemalePct: null, audienceGender: null, audienceAge: null, audienceAges: {}, audienceTopCity: null, audienceUpdatedAt: new Date(),
+    }).where(and(eq(influencerProfiles.id, str(fd, "id")), eq(influencerProfiles.audienceSource, "PRINT"))).returning({ userId: influencerProfiles.userId });
+    if (!p) return { error: "Não encontrado." };
+    const { notify } = await import("@/lib/notify");
+    await notify({ userId: p.userId, kind: "CONTA", link: "/perfil#print-publico", title: "Seu público precisa ser enviado de novo",
+      body: cleanText(str(fd, "note")).slice(0, 200) || "Não conseguimos confirmar os prints. Envie os prints da tela de Público do Instagram de novo." });
+    revalidatePath("/admin/conferencias");
+    return { ok: "Descartado e criador avisado." };
   });
 }
 

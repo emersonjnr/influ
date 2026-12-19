@@ -134,6 +134,13 @@
       "when": 1797451730595,
       "tag": "0018_promo_lancamento_origem",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797692516097,
+      "tag": "0019_publico_origem",
+      "breakpoints": true
     }
   ]
 }

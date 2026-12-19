@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { isBlocked } from "@/lib/account-status";
 import { isMinor, awaitingGuardian } from "@/lib/minors";
 import { explainMatch, aiEnabled } from "@/lib/ai";
+import { audienceSourceLabel } from "@/lib/audience";
 import { matchScore } from "@/lib/match";
 import { recordClick, activeBoosts } from "@/lib/boosts";
 import { reviewSummary } from "@/lib/reviews";
@@ -288,7 +289,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
           {/* público */}
           <section id="publico" className="scroll-mt-36">
             <h2 className="text-[1.6rem] font-extrabold">Público</h2>
-            <p className="text-sm text-mute">Informado pelo criador. Na próxima versão, confirmado pelas APIs oficiais das redes.</p>
+            <p className="text-sm text-mute" data-testid="audience-source">{audienceSourceLabel(p.audienceSource, p.audienceUpdatedAt)}</p>
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="rounded-[20px] bg-white p-5 ring-1 ring-line">
                 <h3 className="mb-3 font-bold">Seguidores por rede</h3>
@@ -304,7 +305,7 @@ export default async function InfluencerPage({ params, searchParams }: { params:
                 <div className="rounded-[20px] bg-white p-5 ring-1 ring-line">
                   <h3 className="mb-3 font-bold">Faixa etária</h3>
                   <AgeDonut ages={p.audienceAges} />
-                  <p className="mt-3 text-sm text-ink-soft">Engajamento médio: <b>{p.engagementRate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b></p>
+                  <p className="mt-3 text-sm text-ink-soft">Engajamento médio: <b>{p.engagementRate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</b>{p.engagementSource === "INSTAGRAM" && <span className="ml-1 text-xs font-bold text-jade">✓ Instagram</span>}</p>
                 </div>
               ) : (
                 <div className="grid place-items-center rounded-[20px] border-2 border-dashed border-violet/40 bg-white p-5 text-center" data-testid="audience-locked">

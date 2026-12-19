@@ -3,7 +3,7 @@
 // no próprio navegador (1600 px nas largas, 1200 px nas demais, JPEG) — upload rápido e banco leve.
 import { useRef, useState } from "react";
 
-export function ImageInput({ name, label, current, shape = "square" }: { name: string; label: string; current?: string | null; shape?: "square" | "round" | "wide" }) {
+export function ImageInput({ name, label, current, shape = "square", maxPx }: { name: string; label: string; current?: string | null; shape?: "square" | "round" | "wide"; maxPx?: number }) {
   const [preview, setPreview] = useState<string | null>(current ?? null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -14,7 +14,7 @@ export function ImageInput({ name, label, current, shape = "square" }: { name: s
     setBusy(true);
     try {
       const img = await createImageBitmap(file);
-      const max = shape === "wide" ? 1600 : 1200; // nitidez em telas de alta densidade
+      const max = maxPx ?? (shape === "wide" ? 1600 : 1200); // nitidez em telas de alta densidade; prints de tela pedem mais (texto pequeno)
       const scale = Math.min(1, max / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(img.width * scale);

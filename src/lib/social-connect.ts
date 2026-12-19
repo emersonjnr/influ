@@ -28,10 +28,13 @@ import { db, socialAccounts, influencerProfiles } from "@/db";
 import { appUrl } from "./email";
 import { influencerTier } from "./constants";
 import { DealError } from "./deals";
+import { type AudienceData, countsToPct, normalize, saveAudience, sane } from "./audience";
 
 export type Provider = "YOUTUBE" | "INSTAGRAM" | "TIKTOK" | "TWITCH" | "PINTEREST" | "THREADS" | "FACEBOOK" | "DISCORD";
 const GRAPH = "https://graph.facebook.com/v23.0";
-type Stats = { providerUserId: string; handle: string; url: string; followers: number; note?: string | null; stats: { posts?: number; likes?: number; views?: number; following?: number } };
+type Stats = { providerUserId: string; handle: string; url: string; followers: number; note?: string | null; stats: { posts?: number; likes?: number; views?: number; following?: number };
+  /** Só Instagram: engajamento médio dos últimos posts (%) e público oficial (se a permissão de insights foi dada) */
+  engagement?: number | null; audience?: AudienceData | null };
 type Tokens = { access: string; refresh?: string | null; expiresIn?: number | null };
 
 // Em testes, tudo aponta para um servidor falso (SOCIAL_TEST_BASE)
@@ -49,7 +52,8 @@ const CFG = {
     id: () => process.env.INSTAGRAM_APP_ID, secret: () => process.env.INSTAGRAM_APP_SECRET,
     authorize: () => url("https://www.instagram.com/oauth/authorize", "/instagram/auth"),
     token: () => url("https://api.instagram.com/oauth/access_token", "/instagram/token"),
-    scope: "instagram_business_basic",
+    // insights = público (idade, gênero, cidade). Se a Meta aprovar só o básico, defina INSTAGRAM_SCOPES=instagram_business_basic
+    get scope() { return process.env.INSTAGRAM_SCOPES || "instagram_business_basic,instagram_business_manage_insights"; },
   },
   TIKTOK: {
     id: () => process.env.TIKTOK_CLIENT_KEY, secret: () => process.env.TIKTOK_CLIENT_SECRET,
@@ -195,6 +199,45 @@ async function refresh(p: Provider, row: typeof socialAccounts.$inferSelect): Pr
   return { access: j.access_token, refresh: j.refresh_token ?? rt, expiresIn: j.expires_in };
 }
 
+// ---------------- Instagram: engajamento e público ----------------
+/** (curtidas + comentários) médios dos últimos 12 posts ÷ seguidores. Funciona com a permissão básica. */
+async function igEngagement(access: string, followers: number): Promise<number | null> {
+  if (!followers) return null;
+  try {
+    const j = await getJson(`${url("https://graph.instagram.com/me/media", "/instagram/media")}?fields=like_count,comments_count&limit=12&access_token=${encodeURIComponent(access)}`);
+    const posts = ((j.data ?? []) as { like_count?: number; comments_count?: number }[]).filter((m) => m.like_count != null || m.comments_count != null);
+    if (posts.length < 3) return null;
+    const avg = posts.reduce((a, m) => a + (m.like_count ?? 0) + (m.comments_count ?? 0), 0) / posts.length;
+    return Math.round((avg / followers) * 1000) / 10;
+  } catch { return null; }
+}
+
+/** Público oficial (permissão instagram_business_manage_insights; conta com 100+ seguidores). Sem permissão: null. */
+async function igAudience(access: string, igId: string): Promise<AudienceData | null> {
+  const breakdown = async (b: "age" | "gender" | "city") => {
+    const j = await getJson(`${url(`https://graph.instagram.com/v23.0/${igId}/insights`, "/instagram/insights")}?metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=${b}&access_token=${encodeURIComponent(access)}`);
+    const results = (j.data?.[0]?.total_value?.breakdowns?.[0]?.results ?? []) as { dimension_values: string[]; value: number }[];
+    return Object.fromEntries(results.map((r) => [r.dimension_values?.[0] ?? "", Number(r.value) || 0]));
+  };
+  try {
+    const [age, gender, city] = await Promise.all([breakdown("age"), breakdown("gender"), breakdown("city")]);
+    const g = countsToPct(gender);
+    const female = g.F != null && (g.F + (g.M ?? 0)) > 0 ? (g.F * 100) / (g.F + (g.M ?? 0)) : null; // ignora "U" (não informado)
+    const c = Object.entries(countsToPct(city)).sort((a, b) => b[1] - a[1])[0];
+    const a = normalize({ femalePct: female, ages: countsToPct(age), topCity: c ? c[0].split(",")[0] : null, topCityPct: c?.[1] });
+    return sane(a) ? a : null;
+  } catch { return null; } // sem a permissão de insights ou conta pequena: segue só com seguidores
+}
+
+/** Grava engajamento e público vindos da API no perfil do criador */
+async function applyInstagramExtras(userId: string, s: Stats) {
+  if (s.engagement == null && !s.audience) return;
+  const p = await db.query.influencerProfiles.findFirst({ where: eq(influencerProfiles.userId, userId) });
+  if (!p) return;
+  if (s.engagement != null) await db.update(influencerProfiles).set({ engagementRate: s.engagement, engagementSource: "INSTAGRAM" }).where(eq(influencerProfiles.id, p.id));
+  if (s.audience) await saveAudience(p.id, s.audience, "INSTAGRAM");
+}
+
 // ---------------- passo 3: ler os números ----------------
 export const HIDDEN_SUBS = "Inscritos ocultos no YouTube. Para aparecer aqui, desmarque “Ocultar o número de inscritos” no YouTube Studio (Configurações → Canal → Configurações avançadas) e toque em Atualizar agora.";
 async function fetchStats(p: Provider, access: string): Promise<Stats> {
@@ -211,8 +254,11 @@ async function fetchStats(p: Provider, access: string): Promise<Stats> {
   }
   if (p === "INSTAGRAM") {
     const j = await getJson(`${url("https://graph.instagram.com/me", "/instagram/me")}?fields=user_id,username,followers_count,follows_count,media_count,account_type&access_token=${encodeURIComponent(access)}`);
-    return { providerUserId: String(j.user_id ?? j.id), handle: `@${j.username}`, url: `https://instagram.com/${j.username}`,
-      followers: Number(j.followers_count ?? 0), stats: { posts: j.media_count, following: j.follows_count } };
+    const followers = Number(j.followers_count ?? 0);
+    const igId = String(j.user_id ?? j.id);
+    const [engagement, audience] = await Promise.all([igEngagement(access, followers), igAudience(access, igId)]);
+    return { providerUserId: igId, handle: `@${j.username}`, url: `https://instagram.com/${j.username}`,
+      followers, stats: { posts: j.media_count, following: j.follows_count }, engagement, audience };
   }
   if (p === "TWITCH") {
     const h = { Authorization: `Bearer ${access}`, "Client-Id": CFG.TWITCH.id()! };
@@ -289,6 +335,7 @@ export async function connect(userId: string, p: Provider, code: string) {
   };
   await db.insert(socialAccounts).values({ userId, platform: p, ...values })
     .onConflictDoUpdate({ target: [socialAccounts.userId, socialAccounts.platform], set: values });
+  if (p === "INSTAGRAM") await applyInstagramExtras(userId, s);
   await recomputeProfile(userId);
   return s;
 }
@@ -311,6 +358,7 @@ export async function syncAccount(row: typeof socialAccounts.$inferSelect) {
     const s = await fetchStats(p, access!);
     await db.update(socialAccounts).set({ ...patch, followers: s.followers, stats: s.stats, handle: s.handle, url: s.url, lastSyncAt: new Date(), syncError: s.note ?? null })
       .where(eq(socialAccounts.id, row.id));
+    if (p === "INSTAGRAM") await applyInstagramExtras(row.userId, s);
   } catch (e) {
     await db.update(socialAccounts).set({ syncError: (e as Error).message.slice(0, 200), lastSyncAt: new Date() }).where(eq(socialAccounts.id, row.id));
   }
@@ -330,4 +378,10 @@ export async function syncAllDue() {
 export async function disconnect(userId: string, p: Provider) {
   await db.update(socialAccounts).set({ verified: false, accessToken: null, refreshToken: null, tokenExpiresAt: null, providerUserId: null, verifiedAt: null, syncError: null })
     .where(and(eq(socialAccounts.userId, userId), eq(socialAccounts.platform, p)));
+  // sem o Instagram conectado, público e engajamento voltam a ser editáveis (mantém os últimos números)
+  if (p === "INSTAGRAM") {
+    await db.update(influencerProfiles).set({ audienceSource: sql`case when ${influencerProfiles.audienceSource} = 'INSTAGRAM' then 'MANUAL' else ${influencerProfiles.audienceSource} end`,
+      engagementSource: sql`case when ${influencerProfiles.engagementSource} = 'INSTAGRAM' then 'MANUAL' else ${influencerProfiles.engagementSource} end` })
+      .where(eq(influencerProfiles.userId, userId));
+  }
 }

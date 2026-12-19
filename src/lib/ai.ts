@@ -87,6 +87,62 @@ async function groqJson<T>(messages: ChatMsg[], opts: { fast?: boolean; timeoutM
 }
 
 // ------------------------------------------------------------
+// 0) LEITURA DE PRINT DO PÚBLICO (Instagram → Painel profissional → Seguidores)
+//    Só no Foundry (o modelo do Groq não lê imagem). Sem IA, o criador preenche à mão.
+// ------------------------------------------------------------
+export const visionEnabled = () => foundryOn();
+
+export type AudienceRead = {
+  isInstagramAudience: boolean;
+  femalePct: number | null;
+  ages: Record<string, number>;
+  topCity: string | null;
+  topCityPct: number | null;
+};
+
+export async function readAudiencePrints(images: { mime: string; b64: string }[]): Promise<AudienceRead | null> {
+  if (!foundryOn() || !images.length) return null;
+  const url = `https://${process.env.AZURE_FOUNDRY_RESOURCE}.openai.azure.com/openai/v1/chat/completions`;
+  const out = await chatCall("Foundry (print)", url, process.env.AZURE_FOUNDRY_API_KEY!, {
+    model: process.env.AI_VISION_MODEL || process.env.AI_MODEL || "gpt-6-luna",
+    reasoning_effort: "low",
+    max_completion_tokens: 2500,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content: `Você lê prints da tela de PÚBLICO/SEGUIDORES das estatísticas (insights) do Instagram, em português ou inglês.
+Junte as informações de todos os prints e responda SOMENTE JSON:
+{ "isInstagramAudience": true se os prints são mesmo de estatísticas de público do Instagram, senão false,
+  "femalePct": % de mulheres (número) ou null,
+  "ages": { faixa: % } usando as faixas exatamente como aparecem ("13-17","18-24","25-34","35-44","45-54","55-64","65+"); use a aba "Todos"/"All" se houver; {} se não aparecer,
+  "topCity": nome da cidade com maior % (sem o estado) ou null,
+  "topCityPct": % dessa cidade ou null }
+Copie os números como estão no print. Não invente: o que não aparecer fica null ou {}.`,
+      },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: `${images.length} print(s) do Instagram:` },
+          ...images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.b64}` } })),
+        ],
+      },
+    ],
+  }, 45000);
+  if (!out) return null;
+  try {
+    const j = JSON.parse(out) as Partial<AudienceRead>;
+    return {
+      isInstagramAudience: Boolean(j.isInstagramAudience),
+      femalePct: typeof j.femalePct === "number" ? j.femalePct : null,
+      ages: j.ages && typeof j.ages === "object" ? j.ages : {},
+      topCity: typeof j.topCity === "string" ? j.topCity : null,
+      topCityPct: typeof j.topCityPct === "number" ? j.topCityPct : null,
+    };
+  } catch { return null; }
+}
+
+// ------------------------------------------------------------
 // 1) BUSCA INTELIGENTE: frase em português -> filtros estruturados
 // ------------------------------------------------------------
 export type SearchFilters = {
